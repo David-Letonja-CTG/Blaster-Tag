@@ -30,6 +30,9 @@ one Wi-Fi link directly with WebRTC data channels, and one of them hosts the mat
 | `public/js/net/room.js` | Hosting, joining, the all-to-all links, heartbeats, host takeover |
 | `public/js/qr.js` | Drawing a QR code, and scanning QR codes from the camera |
 | `public/js/sound.js` | Synthesized sounds (D6) |
+| `public/js/compass.js` | The camera's compass heading, and the direction toward a shooter |
+| `public/img/blaster.png`, `blaster.json` | The on-screen blaster and its muzzle position, rendered by `art/render_blaster.py` |
+| `art/` | Blender render script, and the source model with its licence (`art/source/`) |
 | `public/sw.js`, `manifest.webmanifest`, `icons/` | Installable and offline |
 | `public/vendor/` | QR libraries copied from `node_modules` on install (not committed) |
 | `scripts/` | `build`, `dev-server` (https on the Wi-Fi), `e2e`, `icons`, `vendor` |
@@ -85,7 +88,25 @@ A host that steps down tells its players where the match `moved`.
 it also builds `dist/` and publishes it to GitHub Pages. The build writes its version into the
 service worker's cache name, so phones pick up a release on a later start.
 
-## Third-party code
+## Where a hit came from
+
+Each hit claim carries the shooter's compass heading (`dir`), the way the rear camera faces. The
+host passes it on with the hit event, and no rule uses it. The hit phone turns
+`dir + 180 − its own heading` into an arc at the screen's edge.
+- **Android:** the heading comes from `deviceorientationabsolute`, using the W3C rear-camera
+  formula.
+- **iPhone:** it comes from `webkitCompassHeading`, after a motion permission asked for on the
+  Host/Join tap.
+- **Accuracy:** compasses are rough (15–30°), so the arc is 90° wide.
+
+## The blaster picture
+
+`blender -b -P art/render_blaster.py` (Blender 4.5) renders Kenney's `blaster-a` from a
+first-person eye into `public/img/blaster.png`, a transparent 900×900 picture. It writes the
+muzzle's position in the picture to `blaster.json`. The page places the picture at the lower
+right; recoil and the reload dip are CSS transforms.
+
+## Third-party code and art
 
 | Library | Licence | Used for |
 |---|---|---|
@@ -93,3 +114,4 @@ service worker's cache name, so phones pick up a release on a later start.
 | `qrcode-generator` | MIT | drawing QR codes |
 | `selfsigned` (dev only) | MIT | the dev server's certificate |
 | `playwright` (dev only) | Apache-2.0 | the e2e match and icon rendering |
+| Kenney *Blaster Kit* 2.1, `blaster-a` (art) | CC0 | the on-screen blaster (`art/source/`) |

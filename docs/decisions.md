@@ -76,7 +76,14 @@ The weapon, sounds and effects are sci-fi blasters: beams, neon and synthesized 
 looks like a real firearm. Players point their phones at people in public, and a realistic gun
 would scare bystanders. The game also reminds players to play somewhere open and safe.
 
-## D6 — Original art and sound (Accepted, 2026-12-17)
+## D6 — Original or freely licensed art; synthesized sound (Accepted, 2026-12-17; revised 2026-12-17)
 
-All art is drawn in CSS or code, and all sounds are synthesized in code. Third-party code is only
-open-source libraries with a permissive licence, listed in `docs/architecture.md`.
+All sounds are synthesized in code. Third-party code is only open-source libraries with a
+permissive licence, listed in `docs/architecture.md`.
+
+*Revised 2026-12-17 (change `blaster-feel`):* art is drawn in CSS or code, or comes from free
+licences such as CC0. The owner chose Kenney's *Blaster Kit* (CC0) for the on-screen blaster.
+- **Where it lives:** the source files and their licence stay in `art/source/`. Rendering is
+  scripted (`art/render_blaster.py`), and every external asset is listed in
+  `docs/architecture.md`.
+- **The look:** chosen art must still be a toy sci-fi look (D5).

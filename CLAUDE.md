@@ -20,8 +20,9 @@ phone hosts the match, and the others join by QR codes over the same Wi-Fi, with
    confirms them. Rules live in `public/js/game.js`, which is pure (no DOM, no network, no timers)
    and tested in Node.
 3. **Hits come from shirt colour** (D2), in `public/js/color.js`, which is pure and tested.
-4. **Blasters, never realistic guns** (D5). All art is code-drawn and all sound synthesized (D6).
-   New third-party code needs a permissive licence and an entry in `docs/architecture.md`.
+4. **Blasters, never realistic guns** (D5). Art is code-drawn or freely licensed (CC0 and similar),
+   with its source and licence in `art/source/`; all sound is synthesized (D6). New third-party
+   code or art needs a permissive licence and an entry in `docs/architecture.md`.
 5. **Plain JavaScript modules, no bundler** (D1). Paths stay relative, because Pages serves the
    game under `/Blaster-Tag/`. Every new file the app needs goes into `FILES` in `public/sw.js`.
 6. **No placeholders that pretend to work.** Every visible button does something.
@@ -35,11 +36,12 @@ npm run e2e          # three headless phones: host, join by codes, play, host le
 npm run dev          # https on the Wi-Fi to try changes on phones (accept the certificate once)
 npm run build        # dist/ for Pages (CI does this and publishes main)
 npm run icons        # re-render the PNG icons from public/icons/icon.svg
+blender -b -P art/render_blaster.py   # re-render the on-screen blaster (Blender 4.5)
 npx playwright install chromium   # once per machine, for e2e and icons
 ```
 
 `?debug` in the URL turns off the service worker and exposes `window.__bt`, which the e2e uses to
-pass codes as text.
+pass codes as text and set compass headings.
 
 ## Workflow: SPEC → PLAN → IMPLEMENT → VALIDATE → PLAYTEST
 

@@ -122,15 +122,42 @@ try {
   check(true, 'Bor and Cid are linked to each other without scanning');
   await shot(bor, 'lobby.png');
 
-  step('a match to 5; Ana hits Bor twice');
+  step('a match to 5; Ana, facing east, hits Bor, who faces north');
+  await bt(ana, () => window.__bt.setHeading(90));
+  await bt(bor, () => window.__bt.setHeading(0));
   await bor.page.click('#killChoices .btn:has-text("5")');
   await bor.page.click('#startBtn'); // a player who is not hosting can start
   await ana.page.waitForSelector('#play:not([hidden])');
   await ana.page.waitForTimeout(2300); // spawn protection
   await ana.page.waitForSelector('#crosshair.locked');
-  await fire(ana, 2);
+  check(await ana.page.isVisible('#tag.on'), 'the target tag shows on lock');
+  check(await ana.page.isVisible('#blaster'), 'the blaster is on screen');
+  await ana.page.mouse.click(195, 420);
+  await ana.page.waitForTimeout(60);
+  await shot(ana, 'firing.png');
+  const beam = await ana.page.evaluate(() => {
+    const b = document.getElementById('beam').getBoundingClientRect();
+    const g = document.getElementById('blaster').getBoundingClientRect();
+    return { beamBottom: b.bottom, blasterTop: g.top, blasterBottom: g.bottom };
+  });
+  check(
+    beam.beamBottom > beam.blasterTop && beam.beamBottom < beam.blasterBottom,
+    'the beam starts at the blaster',
+  );
+  await ana.page.waitForTimeout(320);
+  await fire(ana, 1);
   await bor.page.waitForFunction((id) => window.__bt.state.players.find((p) => p.id === id).hp === 50, bor.id);
   check((await hpOf(cid, bor.id)) === 50, 'Bor is at 50 on every phone');
+  check(
+    (await ana.page.$eval('#tagHp', (e) => e.style.width)) === '50%',
+    "Ana's target tag shows Bor at half health",
+  );
+  check(
+    (await bor.page.$eval('#arc', (e) => e.dataset.angle)) === '-90',
+    "Bor's damage arc points left, toward Ana",
+  );
+  await bor.page.waitForTimeout(100);
+  await shot(bor, 'hit-from-left.png');
 
   step("Ana's phone dies mid-match");
   await ana.browser.close();
