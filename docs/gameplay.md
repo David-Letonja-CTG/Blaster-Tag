@@ -25,9 +25,11 @@
 
 | | |
 |---|---|
-| Aim | Point the rear camera at a shirt. The crosshair locks on and names the player. |
+| Aim | Point the rear camera at a shirt. The crosshair locks on, names the player and shows their health. |
 | Fire | Tap anywhere. 10 charges; reload with ⟳, or it reloads by itself when empty (1.8 s). |
-| Health | 100. A hit takes 25, so 4 hits eliminate. |
+| Health | 100. A hit takes 25, so 4 hits eliminate. At 25 or less, your screen's edges pulse red. |
+| Hit feedback | A faint ✕ as you fire, then a full ✕ and "−25" when the host confirms the hit. Eliminations within 8 s are called out: Double, Triple, Rampage. |
+| Where it came from | When you're hit, a red arc at the edge points roughly toward the shooter. It uses both phones' compasses; on iPhone, allow motion access. |
 | Eliminated | Out for 6 s, then back with 2 s of protection. |
 | Winning | The first to reach the elimination count wins. |
 

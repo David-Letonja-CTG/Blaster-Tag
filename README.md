@@ -52,3 +52,7 @@ Pushing to `main` runs the tests and publishes to GitHub Pages.
 - Decisions: [docs/decisions.md](docs/decisions.md)
 - Specs and changes: `openspec/`
 - Guide for coding agents: [CLAUDE.md](CLAUDE.md)
+
+## Credits
+
+The blaster is from [Kenney](https://www.kenney.nl)'s *Blaster Kit* (CC0).

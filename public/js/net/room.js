@@ -258,7 +258,9 @@ export class Room {
       case 'hit': {
         const ev = g.hit(from, String(msg.target), now);
         if (ev) {
-          this.#emit({ t: 'hit', ...ev });
+          // The shooter's compass heading rides along for the hit player's arc; no rule uses it.
+          const dir = Number.isFinite(msg.dir) ? ((msg.dir % 360) + 360) % 360 : null;
+          this.#emit({ t: 'hit', ...ev, dir });
           this.#broadcastState(now);
         }
         break;

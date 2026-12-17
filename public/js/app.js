@@ -3,6 +3,7 @@ import { sfx, unlockAudio } from './sound.js';
 import { Room, CONNECT_MS } from './net/room.js';
 import { isCode } from './net/signal.js';
 import { drawQr, scanQr } from './qr.js';
+import { currentHeading, setHeadingForTest, shooterDirection, startCompass } from './compass.js';
 
 // ---- tuning (each phone's own; the host owns health and scores) ----
 const MAG_SIZE = 10;
@@ -177,6 +178,8 @@ function saveProfile() {
   store.color = chosenColor;
   $('joinErr').hidden = true;
   requestWakeLock();
+  // iPhone asks for motion access only during a tap: for the damage direction arc.
+  startCompass();
 }
 
 $('name').value = store.name;
@@ -425,6 +428,16 @@ let reloading = false;
 let lastFire = 0;
 let lockedId = null;
 let killedBy = null;
+let lastKillAt = -Infinity;
+let streak = 0;
+const STREAK_MS = 8000;
+const STREAK_NAMES = ['', '', 'DOUBLE!', 'TRIPLE!'];
+// Where the muzzle is in the blaster picture (written by art/render_blaster.py).
+let muzzleAt = { muzzleX: 0.5, muzzleY: 0.4 };
+fetch('img/blaster.json')
+  .then((r) => r.json())
+  .then((j) => (muzzleAt = j))
+  .catch(() => {});
 
 function refill() {
   ammo = MAG_SIZE;
@@ -449,6 +462,8 @@ function renderPlay() {
       }),
   );
   $('dead').hidden = m.hp > 0;
+  $('play').classList.toggle('down', m.hp <= 0);
+  $('lowhp').classList.toggle('on', m.hp > 0 && hp <= 0.25);
   if (m.hp <= 0) {
     const by = player(killedBy);
     $('deadBy').replaceChildren(...(by ? [text('by'), dot(by.color), text(by.name)] : []));
@@ -463,6 +478,7 @@ function renderAmmo() {
   }
   [...el.children].forEach((i, n) => i.classList.toggle('used', n >= ammo));
   $('reloadBtn').classList.toggle('busy', reloading);
+  $('blaster').classList.toggle('reloading', reloading);
 }
 
 function reload() {
@@ -491,12 +507,39 @@ function fire() {
   ammo--;
   renderAmmo();
   sfx.fire();
-  restart($('beam'), 'go');
-  restart($('flash'), 'go');
+  shootEffects();
   $('tapHint').hidden = true;
   const target = readAim(); // read the frame at the moment of the shot
-  room.send(target ? { t: 'hit', target } : { t: 'shot' });
+  if (target) {
+    // A faint marker at once; the full one comes with the host's confirmation.
+    const hm = $('hitmark');
+    hm.classList.remove('go', 'kill');
+    restart(hm, 'pending');
+    room.send({ t: 'hit', target, dir: currentHeading() });
+  } else room.send({ t: 'shot' });
   if (ammo === 0) setTimeout(reload, 250);
+}
+
+/** Recoil, muzzle flash, and the beam from the blaster's muzzle to the crosshair. */
+function shootEffects() {
+  const b = $('blaster').getBoundingClientRect();
+  const mx = b.left + b.width * muzzleAt.muzzleX;
+  const my = b.top + b.height * muzzleAt.muzzleY;
+  const ch = $('crosshair').getBoundingClientRect();
+  const cx = ch.left + ch.width / 2;
+  const cy = ch.top + ch.height / 2;
+  const beam = $('beam');
+  beam.style.left = `${mx}px`;
+  beam.style.top = `${my - Math.hypot(cx - mx, cy - my)}px`;
+  beam.style.height = `${Math.hypot(cx - mx, cy - my)}px`;
+  beam.style.transform = `rotate(${Math.atan2(cx - mx, my - cy)}rad)`;
+  const muzzle = $('muzzle');
+  muzzle.style.left = `${mx}px`;
+  muzzle.style.top = `${my}px`;
+  restart($('blaster'), 'kick');
+  restart(muzzle, 'go');
+  restart(beam, 'go');
+  restart($('flash'), 'go');
 }
 
 $('play').addEventListener('pointerdown', (e) => {
@@ -516,19 +559,48 @@ function onHit(ev) {
     sfx.hurt();
     navigator.vibrate?.(ev.killed ? [120, 60, 300] : 150);
     restart($('hurt'), 'go');
+    showArc(ev.dir);
     if (ev.killed) killedBy = ev.by;
     else toast(`Hit by ${by?.name ?? '?'}`, by?.color);
   } else if (ev.by === myId) {
     const hm = $('hitmark');
+    hm.classList.remove('pending');
     hm.classList.toggle('kill', ev.killed);
     restart(hm, 'go');
+    damageNumber(ev.damage, ev.killed);
     if (ev.killed) {
       sfx.kill();
       toast(`You eliminated ${target?.name ?? '?'}!`, target?.color);
+      const now = performance.now();
+      streak = now - lastKillAt <= STREAK_MS ? streak + 1 : 1;
+      lastKillAt = now;
+      if (streak >= 2) {
+        $('streak').textContent = STREAK_NAMES[streak] ?? 'RAMPAGE!';
+        restart($('streak'), 'go');
+      }
     } else sfx.hitConfirm();
   } else if (ev.killed) {
     toast(`${by?.name} eliminated ${target?.name}`);
   }
+}
+
+function damageNumber(damage, killed) {
+  const d = document.createElement('div');
+  d.className = 'dmg' + (killed ? ' kill' : '');
+  d.textContent = `−${damage}`;
+  d.addEventListener('animationend', () => d.remove());
+  $('play').append(d);
+}
+
+/** A red arc toward the shooter, from both phones' compass headings (spec: where a hit came from). */
+function showArc(shooterHeading) {
+  const mine = currentHeading();
+  if (shooterHeading == null || mine === null) return;
+  const angle = shooterDirection(shooterHeading, mine);
+  const arc = $('arc');
+  arc.dataset.angle = String(Math.round(angle));
+  arc.style.transform = `rotate(${angle}deg)`;
+  restart(arc, 'go');
 }
 
 let toastTimer = 0;
@@ -673,8 +745,16 @@ function loop() {
           '--c',
           p ? hsvToCss({ ...p.color, s: Math.max(p.color.s, 0.7), v: 1 }) : '#ffffffcc',
         );
+        $('tag').classList.toggle('on', !!p);
         $('lockName').textContent = p ? p.name : '';
         $('lockName').style.color = p ? hsvToCss({ ...p.color, v: 1 }) : '';
+      }
+      // The tag's health follows the host's state while locked.
+      const p = lockedId && player(lockedId);
+      if (p) {
+        const hp = Math.max(0, p.hp / state.maxHp);
+        $('tagHp').style.width = `${hp * 100}%`;
+        $('tagHp').classList.toggle('low', hp <= 0.25);
       }
     }
     const m = me();
@@ -744,6 +824,7 @@ if (DEBUG) {
     code: () => $('qrCanvas').dataset.code,
     scanAsJoiner: (text) => onJoinScan(text),
     scanAsHost: (text) => onReplyScan(text),
+    setHeading: (h) => setHeadingForTest(h),
     CONNECT_MS,
   };
 }
