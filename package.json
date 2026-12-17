@@ -1,16 +1,23 @@
 {
   "name": "blaster-tag",
-  "version": "0.1.0",
-  "description": "Camera laser tag for phones on the same Wi-Fi",
+  "version": "0.2.0",
+  "description": "Camera laser tag for phones: shoot shirt colours with blasters, phone-hosted over Wi-Fi",
   "scripts": {
-    "start": "node src/server.js",
-    "test": "node --test test/*.test.js"
+    "dev": "node scripts/dev-server.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.js",
+    "e2e": "node scripts/e2e.mjs",
+    "icons": "node scripts/icons.mjs",
+    "postinstall": "node scripts/vendor.mjs"
   },
   "type": "module",
   "dependencies": {
-    "qrcode-terminal": "^0.12.0",
-    "selfsigned": "^5.5.0",
-    "ws": "^8.23.3"
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "^2.0.4"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "playwright": "^1.64.0",
+    "selfsigned": "^5.5.0"
+  }
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, RULES } from '../src/game.js';
+import { Game, MAX_PLAYERS, RULES } from '../public/js/game.js';
 
 const RED = { h: 0, s: 0.8, v: 0.8 };
 const BLUE = { h: 220, s: 0.8, v: 0.6 };
@@ -74,4 +74,39 @@ test('a player who leaves the lobby is dropped after a while', () => {
   assert.equal(g.tick(1000 + RULES.lobbyDropMs - 1), false);
   assert.equal(g.tick(1000 + RULES.lobbyDropMs), true);
   assert.equal(g.players.has('bbbbbbbb'), false);
+});
+
+test('seats follow join order and survive a rejoin; the game holds at most 8', () => {
+  const g = twoPlayers();
+  g.disconnect('aaaaaaaa', 0);
+  g.join('aaaaaaaa', 'Ana', RED, 10);
+  assert.equal(g.players.get('aaaaaaaa').seat, 0);
+  assert.equal(g.players.get('bbbbbbbb').seat, 1);
+  for (let i = 2; i < MAX_PLAYERS; i++) assert.ok(g.join(`player-${i}`, 'P', RED, 0));
+  assert.equal(g.join('one-too-many', 'P', RED, 0), false);
+});
+
+test('a new host restores the match from a snapshot with its own clock', () => {
+  const g = twoPlayers();
+  g.join('cccccccc', 'Cid', { h: 120, s: 0.7, v: 0.6 }, 0);
+  g.start(5, 1000);
+  let now = 1000 + RULES.protectMs;
+  for (let i = 0; i < 4; i++) g.hit('aaaaaaaa', 'bbbbbbbb', (now += 300));
+  g.hit('cccccccc', 'aaaaaaaa', (now += 300));
+  const snap = JSON.parse(JSON.stringify(g.snapshot(now)));
+
+  // The new host's clock is unrelated to the old host's.
+  const later = 5_000_000;
+  const r = Game.restore(snap, later);
+  assert.equal(r.phase, 'playing');
+  assert.equal(r.killsToWin, 5);
+  assert.equal(r.players.get('aaaaaaaa').kills, 1);
+  assert.equal(r.players.get('aaaaaaaa').hp, 75);
+  assert.equal(r.players.get('bbbbbbbb').hp, 0);
+  const left = snap.players.find((p) => p.id === 'bbbbbbbb').respawnIn;
+  assert.ok(left > 0);
+  assert.equal(r.tick(later + left - 1), false, 'not yet');
+  assert.equal(r.tick(later + left), true, 'respawns on time');
+  assert.equal(r.join('dddddddd', 'Dan', RED, later), true);
+  assert.equal(r.players.get('dddddddd').seat, 3, 'new seats continue after the restored ones');
 });

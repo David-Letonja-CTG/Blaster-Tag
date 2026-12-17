@@ -1,5 +1,6 @@
-// The match rules. Pure: no sockets, no timers. The server feeds it the time (`now`, ms)
-// and broadcasts `snapshot()` whenever a call reports a change.
+// The match rules. Pure: no network, no timers. The hosting phone feeds it the time (`now`, ms)
+// and sends `snapshot()` to everyone whenever a call reports a change (D3). A new host rebuilds
+// the match from the last snapshot with `Game.restore` (spec: phone-hosting / the host leaving).
 
 export const RULES = {
   maxHp: 100,
@@ -11,7 +12,7 @@ export const RULES = {
   killChoices: [3, 5, 10, 15],
 };
 
-const MAX_PLAYERS = 12;
+export const MAX_PLAYERS = 8; // every phone links to every other phone
 
 export class Game {
   constructor() {
@@ -20,6 +21,33 @@ export class Game {
     this.winner = null;
     /** @type {Map<string, any>} */
     this.players = new Map();
+    this.nextSeat = 0; // join order: the earliest remaining player takes over as host
+  }
+
+  /** Rebuilds a match from a snapshot; its timers are time remaining, so clocks don't matter. */
+  static restore(snap, now) {
+    const g = new Game();
+    g.phase = snap.phase;
+    g.killsToWin = snap.killsToWin;
+    g.winner = snap.winner ?? null;
+    for (const s of snap.players) {
+      g.players.set(s.id, {
+        id: s.id,
+        seat: s.seat,
+        name: s.name,
+        color: s.color,
+        hp: s.hp,
+        kills: s.kills,
+        deaths: s.deaths,
+        respawnAt: s.hp <= 0 ? now + s.respawnIn : 0,
+        protectUntil: now + s.protectedIn,
+        lastHitAt: -Infinity,
+        connected: s.connected,
+        leftAt: now,
+      });
+      g.nextSeat = Math.max(g.nextSeat, s.seat + 1);
+    }
+    return g;
   }
 
   join(id, name, color, now) {
@@ -28,6 +56,7 @@ export class Game {
       if (this.players.size >= MAX_PLAYERS) return false;
       p = {
         id,
+        seat: this.nextSeat++,
         name: '',
         color: null,
         hp: RULES.maxHp,
@@ -149,6 +178,7 @@ export class Game {
       winner: this.winner,
       players: [...this.players.values()].map((p) => ({
         id: p.id,
+        seat: p.seat,
         name: p.name,
         color: p.color,
         hp: p.hp,

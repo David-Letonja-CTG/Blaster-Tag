@@ -46,9 +46,10 @@ is gathered completely before the code is shown, so there is no trickle and no f
 3. The host taps **Scan reply** and scans it. The link opens.
 4. The joiner sends `hello` (id, name, colour). The host adds them and sends the state to everyone.
 
-If no link opens within 15 s of the reply being scanned, both phones say: "Couldn't connect. Are
-both phones on the same Wi-Fi? Guest Wi-Fi often blocks this." Each **Add player** makes a new
-offer; one offer is good for one joiner.
+If no link opens within 15 s of the host scanning the reply, the host's phone says: "Couldn't
+connect. Are both phones on the same Wi-Fi? Guest Wi-Fi often blocks this." The joiner can't see
+the host scan, so it says the same after waiting 45 s. Each **Add player** makes a new offer; one
+offer is good for one joiner.
 
 **Other links, through the host.** The state lists every player and seat. When a phone sees a player
 it has no open link to, the one with the **higher seat** sends that player an offer. The offer goes
@@ -60,8 +61,9 @@ the same way. A failed attempt is retried after 10 s.
 | From → to | Message |
 |---|---|
 | joiner → host | `hello {id, name, color}` |
-| player → host | `color`, `start {killsToWin}`, `lobby`, `hit {target}`, `shot` |
-| host → all | `state` (on every change, and at least once a second as a heartbeat), `hit` event, `shot` event, `host {id}` (when the host changes) |
+| player → host | `hello` again (a new name or shirt, or rejoining after a takeover), `start {killsToWin}`, `lobby`, `hit {target}`, `shot` |
+| host → joiner | `welcome {host}`, or `full` |
+| host → all | `state`, which carries `host` (on every change, and at least once a second as a heartbeat), `hit` event, `shot` event, `moved {host}` (when this host steps down) |
 | any → host → any | `sig {to, from, sdp}` relayed |
 
 The host also takes its own actions, through the same handler, without sending anything.

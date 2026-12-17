@@ -17,7 +17,7 @@ Adding a player SHALL take two scans:
 2. The joiner taps **Join game**, scans it, and their phone shows a reply QR code.
 3. The host taps **Scan reply** and scans the reply.
 
-Each code made by Add player SHALL be good for one joiner. If no link opens within 15 s of the reply being scanned, both phones SHALL say that the phones could not connect, that they must be on the same Wi-Fi, and that guest Wi-Fi often blocks this. Players SHALL be added in the lobby and on the results screen, not during a match. A phone SHALL NOT scan a code that is not a Blaster Tag code; it SHALL say so and keep scanning.
+Each code made by Add player SHALL be good for one joiner. If no link opens within 15 s of the host scanning the reply, the host's phone SHALL say that the phones could not connect, that they must be on the same Wi-Fi, and that guest Wi-Fi often blocks this, and offer to try again. The joiner cannot see when the host scans, so the joiner's phone SHALL say the same once it has waited 45 s with its reply showing. Players SHALL be added in the lobby and on the results screen, not during a match. A phone SHALL NOT scan a code that is not a Blaster Tag code; it SHALL say so and keep scanning.
 
 #### Scenario: Two scans
 - **WHEN** the joiner scans the host's code and the host scans the joiner's reply
@@ -29,7 +29,7 @@ Each code made by Add player SHALL be good for one joiner. If no link opens with
 
 #### Scenario: Different networks
 - **WHEN** the joiner's phone is on mobile data and the host's is on Wi-Fi
-- **THEN** after 15 s both phones say they could not connect and why
+- **THEN** 15 s after scanning the reply the host's phone says they could not connect and why, and the joiner's phone says so too once its 45 s are up
 
 #### Scenario: Rejoining after a drop
 - **WHEN** a player whose phone dropped scans the host's new code again
