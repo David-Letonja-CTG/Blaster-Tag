@@ -1,23 +1,25 @@
 import { PRESETS, aimAt, hsvToCss, sampleShirt, tooSimilar } from './color.js';
 import { sfx, unlockAudio } from './sound.js';
+import { Room, CONNECT_MS } from './net/room.js';
+import { isCode } from './net/signal.js';
+import { drawQr, scanQr } from './qr.js';
 
-// ---- tuning (client-side only; the server owns health and scores) ----
+// ---- tuning (each phone's own; the host owns health and scores) ----
 const MAG_SIZE = 10;
 const RELOAD_MS = 1800;
 const FIRE_GAP_MS = 220;
 const SAMPLE = 40; // the crosshair circle is read as a SAMPLE×SAMPLE image
+// The joiner can't see when the host scans the reply, so it waits longer than the host's 15 s.
+const JOIN_WAIT_MS = 45000;
+const NO_LINK =
+  "Couldn't connect. Are both phones on the same Wi-Fi? Guest Wi-Fi often blocks this.";
 
+const DEBUG = new URLSearchParams(location.search).has('debug');
 const $ = (id) => document.getElementById(id);
-const screens = ['join', 'scan', 'lobby', 'play', 'over'];
+const screens = ['join', 'scan', 'qrscan', 'qrshow', 'lobby', 'play', 'over'];
 
-// ---- local identity ----
+// ---- this phone's player (remembered) ----
 const store = {
-  get id() {
-    return localStorage.getItem('bt.id');
-  },
-  set id(v) {
-    localStorage.setItem('bt.id', v);
-  },
   get name() {
     return localStorage.getItem('bt.name') ?? '';
   },
@@ -35,93 +37,84 @@ const store = {
     localStorage.setItem('bt.color', JSON.stringify(v));
   },
 };
+const myId =
+  localStorage.getItem('bt.id') ??
+  (() => {
+    const id = crypto.randomUUID();
+    localStorage.setItem('bt.id', id);
+    return id;
+  })();
+const profile = () => ({ name: store.name || 'Player', color: store.color });
 
-let joined = false;
-let editing = !store.color; // on the join/scan screens
-let scanning = false;
-let state = null; // the server's last snapshot
+/** @type {Room | null} */
+let room = null;
+let state = null; // the host's last snapshot
 let stateAt = 0;
-let myId = store.id;
 let chosenColor = store.color;
 let killChoice = 5;
+/**
+ * Screens that are not the match's own: 'join' | 'shirt' | 'joinScan' | 'reply' | 'invite' |
+ * 'replyScan', or null to follow the match (lobby, play, over).
+ */
+let ui = 'join';
+let editing = false; // on the join screen while in a room
 
 const me = () => state?.players.find((p) => p.id === myId);
 const player = (id) => state?.players.find((p) => p.id === id);
 
-// ---- networking ----
-let ws = null;
-let retry = 0;
-
-function connect() {
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/ws`);
-  showNet('Connecting…');
-  ws.onopen = () => {
-    retry = 0;
-    showNet(null);
-    if (joined) sendJoin();
-  };
-  ws.onclose = () => {
-    showNet('Reconnecting…');
-    setTimeout(connect, Math.min(4000, 400 * 2 ** retry++));
-  };
-  ws.onmessage = (e) => onMessage(JSON.parse(e.data));
-}
-
-function send(msg) {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
-}
-
-function sendJoin() {
-  send({ t: 'join', id: myId, name: store.name, color: store.color });
-}
-
-function showNet(text) {
-  $('net').hidden = !text;
-  if (text) $('net').textContent = text;
-}
-
-function onMessage(msg) {
-  switch (msg.t) {
-    case 'welcome':
-      myId = msg.id;
-      store.id = msg.id;
-      break;
-    case 'full':
-      joined = false;
-      editing = true;
-      $('joinErr').hidden = false;
-      $('joinErr').textContent = 'The game is full.';
-      render();
-      break;
-    case 'state': {
+// ---- the room ----
+function newRoom() {
+  room?.leave();
+  state = null;
+  room = new Room({
+    id: myId,
+    profile,
+    onState(snap) {
       const before = me();
-      state = msg;
+      state = snap;
       stateAt = performance.now();
       const after = me();
       if (before && after && before.hp <= 0 && after.hp > 0) {
         sfx.respawn();
-        ammo = MAG_SIZE;
-        reloading = false;
-        renderAmmo();
+        refill();
       }
-      if (msg.phase === 'playing' && !wasPlaying) {
-        ammo = MAG_SIZE;
-        reloading = false;
-      }
-      wasPlaying = msg.phase === 'playing';
+      if (snap.phase === 'playing' && !wasPlaying) refill();
+      wasPlaying = snap.phase === 'playing';
       render();
-      break;
-    }
-    case 'hit':
-      onHit(msg);
-      break;
-    case 'shot':
-      if (msg.by !== myId && state?.phase === 'playing') sfx.distantShot();
-      break;
-  }
+    },
+    onEvent(ev) {
+      if (ev.t === 'hit') onHit(ev);
+      else if (ev.t === 'shot' && ev.by !== myId && state?.phase === 'playing') sfx.distantShot();
+    },
+    onHostChange(hostId, previous) {
+      if (!previous) return;
+      if (hostId === myId) notice('You are hosting now — keep the game open');
+      else notice(`${player(hostId)?.name ?? 'Another phone'} is hosting now`);
+      render();
+    },
+    onJoined() {
+      clearTimeout(joinTimer);
+      ui = null;
+      render();
+    },
+    onFail(reason) {
+      leaveRoom(reason === 'full' ? 'The game is full.' : 'Lost the game: nobody is hosting.');
+    },
+  });
+  return room;
 }
 let wasPlaying = false;
+
+function leaveRoom(error) {
+  room?.leave();
+  room = null;
+  state = null;
+  ui = 'join';
+  editing = false;
+  $('joinErr').hidden = !error;
+  $('joinErr').textContent = error ?? '';
+  render();
+}
 
 // ---- screens ----
 function show(name) {
@@ -129,18 +122,13 @@ function show(name) {
 }
 
 function render() {
-  if (!joined || editing) {
-    show(scanning ? 'scan' : 'join');
+  if (ui === 'join' || (ui === null && (!room || !state)) || editing) {
+    show('join');
     renderJoin();
-    updateCamera();
-    return;
-  }
-  if (!state) {
-    show('lobby');
-    updateCamera();
-    return;
-  }
-  if (state.phase === 'lobby') {
+  } else if (ui === 'shirt') show('scan');
+  else if (ui === 'joinScan' || ui === 'replyScan') show('qrscan');
+  else if (ui === 'reply' || ui === 'invite') show('qrshow');
+  else if (state.phase === 'lobby') {
     show('lobby');
     renderLobby();
   } else if (state.phase === 'playing') {
@@ -153,7 +141,7 @@ function render() {
   updateCamera();
 }
 
-// ---- join ----
+// ---- join: name and shirt ----
 function renderJoin() {
   const sw = $('swatches');
   if (!sw.childElementCount) {
@@ -178,29 +166,45 @@ function renderJoin() {
       ? `${chosenColor.name} shirt`
       : 'Scanned shirt colour'
     : 'Pick or scan your shirt colour';
-  $('joinBtn').disabled = !chosenColor;
-  $('joinBtn').textContent = joined ? 'Save' : 'Join';
+  $('startBtns').hidden = editing;
+  $('saveBtn').hidden = !editing;
+  for (const b of ['hostBtn', 'joinBtn', 'saveBtn']) $(b).disabled = !chosenColor;
 }
 
-$('name').value = store.name;
-$('joinBtn').onclick = () => {
+function saveProfile() {
   unlockAudio();
   store.name = $('name').value.trim() || 'Player';
   store.color = chosenColor;
   $('joinErr').hidden = true;
-  if (joined) send({ t: 'color', color: chosenColor });
-  joined = true;
-  editing = false;
-  sendJoin();
   requestWakeLock();
+}
+
+$('name').value = store.name;
+$('hostBtn').onclick = () => {
+  saveProfile();
+  newRoom().host();
+  ui = null;
   render();
 };
+$('joinBtn').onclick = () => {
+  saveProfile();
+  ui = 'joinScan';
+  render();
+};
+$('saveBtn').onclick = () => {
+  saveProfile();
+  editing = false;
+  room?.send({ t: 'hello', ...profile() });
+  render();
+};
+
+// ---- scanning one's own shirt ----
 $('scanBtn').onclick = () => {
-  scanning = true;
+  ui = 'shirt';
   render();
 };
 $('scanCancel').onclick = () => {
-  scanning = false;
+  ui = room ? null : 'join';
   render();
 };
 let scanFacing = 'user';
@@ -212,9 +216,126 @@ $('flipBtn').onclick = () => {
 };
 $('scanUse').onclick = () => {
   chosenColor = scanned;
-  scanning = false;
+  ui = room ? null : 'join';
   render();
 };
+
+// ---- joining by QR (spec: phone-hosting) ----
+let scanner = null;
+let joinTimer = 0;
+
+/** The joiner scanned something: the host's invite starts the join. */
+async function onJoinScan(text) {
+  if (!isCode(text, 'offer')) {
+    $('qrHint').textContent = isCode(text)
+      ? "That's a player's reply. Scan the host's code."
+      : "That's not a Blaster Tag code. Scan the host's code.";
+    return false;
+  }
+  $('qrHint').textContent = 'Got it…';
+  try {
+    const reply = await newRoom().join(text); // the camera is still on: real addresses
+    showQr('reply', reply);
+    clearTimeout(joinTimer);
+    joinTimer = setTimeout(() => leaveRoom(NO_LINK), JOIN_WAIT_MS);
+  } catch {
+    leaveRoom('That code could not be used. Ask the host to show a new one.');
+  }
+  return true;
+}
+
+/** The host scanned something: a player's reply completes their join. */
+function onReplyScan(text) {
+  if (!isCode(text, 'answer')) {
+    $('qrHint').textContent = isCode(text)
+      ? "That's your own code. Scan the new player's reply."
+      : "That's not a Blaster Tag code. Scan the new player's reply.";
+    return false;
+  }
+  ui = 'invite';
+  render();
+  $('qrCanvas').classList.add('dim');
+  status('Connecting…');
+  $('showPrimary').hidden = true;
+  room
+    .acceptReply(text)
+    .then((id) => {
+      ui = null;
+      render();
+      notice(`${player(id)?.name ?? 'A player'} joined`);
+    })
+    .catch(() => {
+      status(NO_LINK, true);
+      $('showPrimary').hidden = false;
+      $('showPrimary').textContent = 'Try again';
+      $('showPrimary').onclick = startInvite;
+    });
+  return true;
+}
+
+function showQr(kind, code) {
+  ui = kind;
+  render();
+  const canvas = $('qrCanvas');
+  canvas.classList.remove('dim');
+  canvas.dataset.code = DEBUG ? code : '';
+  drawQr(canvas, code);
+  $('showStatus').hidden = true;
+  if (kind === 'reply') {
+    $('showTitle').textContent = 'Show this to the host';
+    $('showText').textContent = 'The host taps "Scan reply" and scans this code.';
+    $('showPrimary').hidden = true;
+    $('showBack').textContent = 'Cancel';
+    $('showBack').onclick = () => leaveRoom();
+    status('Waiting for the host…');
+  } else {
+    $('showTitle').textContent = 'Add a player';
+    $('showText').textContent = 'The new player taps "Join game" and scans this code.';
+    $('showPrimary').hidden = false;
+    $('showPrimary').textContent = 'Scan reply';
+    $('showPrimary').onclick = () => {
+      ui = 'replyScan';
+      render();
+    };
+    $('showBack').textContent = 'Done';
+    $('showBack').onclick = () => {
+      ui = null;
+      render();
+    };
+  }
+}
+
+async function startInvite() {
+  ui = 'invite';
+  render();
+  $('showTitle').textContent = 'Add a player';
+  $('showText').textContent = '';
+  $('qrCanvas').classList.add('dim');
+  $('qrCanvas').dataset.code = '';
+  $('showPrimary').hidden = true;
+  status('Making a code…');
+  // Browsers only show the phone's real Wi-Fi address while the camera is allowed.
+  await cameraReady;
+  try {
+    showQr('invite', await room.makeInvite());
+  } catch {
+    status('Could not make a code. Is Wi-Fi on?', true);
+  }
+}
+$('addBtn').onclick = startInvite;
+$('addBtn2').onclick = startInvite;
+
+$('qrCancel').onclick = () => {
+  ui = ui === 'replyScan' ? 'invite' : 'join';
+  render();
+  if (ui === 'invite') startInvite();
+};
+
+function status(text, bad) {
+  $('showStatus').hidden = false;
+  $('showStatus').textContent = text;
+  $('showStatus').classList.toggle('bad', !!bad);
+}
 
 // ---- lobby ----
 function renderLobby() {
@@ -224,11 +345,18 @@ function renderLobby() {
       const li = document.createElement('li');
       li.className = (p.id === myId ? 'me ' : '') + (p.connected ? '' : 'off');
       li.append(dot(p.color), text(p.name, 'grow'));
+      if (p.id === state.host) li.append(text('HOST', 'host'));
       if (p.id === myId) li.append(text('you', 'tag'));
       else if (!p.connected) li.append(text('left', 'tag'));
       return li;
     }),
   );
+  const hosting = state.host === myId;
+  $('addBtn').hidden = !hosting;
+  $('hostLine').textContent = hosting
+    ? 'You are hosting. Keep the game open; if your phone leaves, another phone takes over.'
+    : `Hosted by ${player(state.host)?.name ?? '…'}. Ask them to add new players.`;
+
   const mine = me();
   const clash = state.players.find(
     (p) => p.id !== myId && p.connected && tooSimilar(p.color, mine?.color),
@@ -251,7 +379,9 @@ function renderLobby() {
       choices.append(b);
     }
   }
-  [...choices.children].forEach((b) => b.classList.toggle('on', Number(b.textContent) === killChoice));
+  [...choices.children].forEach((b) =>
+    b.classList.toggle('on', Number(b.textContent) === killChoice),
+  );
 
   const ready = state.players.filter((p) => p.connected && p.color).length;
   $('startBtn').disabled = ready < 2;
@@ -260,19 +390,20 @@ function renderLobby() {
 }
 $('startBtn').onclick = () => {
   unlockAudio();
-  send({ t: 'start', killsToWin: killChoice });
+  room.send({ t: 'start', killsToWin: killChoice });
 };
 $('changeShirt').onclick = () => {
   editing = true;
   chosenColor = store.color;
   render();
 };
+$('leaveBtn').onclick = () => leaveRoom();
 
 // ---- over ----
 function renderOver() {
   const w = player(state.winner);
   $('winner').replaceChildren(
-    ...(w ? [dot(w.color, true), text(`${w.id === myId ? 'You win!' : `${w.name} wins!`}`)] : []),
+    ...(w ? [dot(w.color, true), text(w.id === myId ? 'You win!' : `${w.name} wins!`)] : []),
   );
   $('finalScores').replaceChildren(
     ...[...state.players]
@@ -284,8 +415,9 @@ function renderOver() {
         return li;
       }),
   );
+  $('addBtn2').hidden = state.host !== myId;
 }
-$('lobbyBtn').onclick = () => send({ t: 'lobby' });
+$('lobbyBtn').onclick = () => room.send({ t: 'lobby' });
 
 // ---- the match ----
 let ammo = MAG_SIZE;
@@ -293,6 +425,12 @@ let reloading = false;
 let lastFire = 0;
 let lockedId = null;
 let killedBy = null;
+
+function refill() {
+  ammo = MAG_SIZE;
+  reloading = false;
+  renderAmmo();
+}
 
 function renderPlay() {
   const m = me();
@@ -357,8 +495,7 @@ function fire() {
   restart($('flash'), 'go');
   $('tapHint').hidden = true;
   const target = readAim(); // read the frame at the moment of the shot
-  if (target) send({ t: 'hit', target });
-  else send({ t: 'shot' });
+  room.send(target ? { t: 'hit', target } : { t: 'shot' });
   if (ammo === 0) setTimeout(reload, 250);
 }
 
@@ -404,44 +541,76 @@ function toast(msg, color) {
   toastTimer = setTimeout(() => t.classList.remove('on'), 1600);
 }
 
+let noticeTimer = 0;
+function notice(msg, bad) {
+  const n = $('notice');
+  n.textContent = msg;
+  n.classList.toggle('bad', !!bad);
+  n.classList.add('on');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => n.classList.remove('on'), 3500);
+}
+
 // ---- camera ----
 let stream = null;
-let streamFor = null; // 'scan:user' | 'scan:environment' | 'play'
+let streamFor = null;
+let cameraReady = Promise.resolve();
 
-async function updateCamera() {
-  const want =
-    !$('scan').hidden ? `scan:${scanFacing}` : !$('play').hidden ? 'play' : null;
-  if (want === streamFor) return;
+/** Which camera the current screen needs: [key, facing, video] or null. */
+function cameraWanted() {
+  if (ui === 'shirt') return [`shirt:${scanFacing}`, scanFacing, $('scanVideo')];
+  if (ui === 'joinScan' || ui === 'replyScan') return [ui, 'environment', $('qrVideo')];
+  // Hidden while the host shows a code: keeps the phone's real Wi-Fi address in the code.
+  if (ui === 'invite') return ['invite', 'environment', $('inviteVideo')];
+  if (ui === 'reply') return ['reply', 'environment', $('inviteVideo')];
+  if (ui === null && state?.phase === 'playing') return ['play', 'environment', $('playVideo')];
+  return null;
+}
+
+function updateCamera() {
+  const want = cameraWanted();
+  const key = want?.[0] ?? null;
+  if (key === streamFor) return;
   stopCamera();
   if (!want) return;
-  streamFor = want;
-  const facing = want === 'play' ? 'environment' : scanFacing;
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
-    });
-    if (streamFor !== want) {
-      s.getTracks().forEach((t) => t.stop());
-      return;
+  const [, facing, video] = want;
+  streamFor = key;
+  cameraReady = (async () => {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      if (streamFor !== key) {
+        s.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream = s;
+      video.srcObject = s;
+      video.style.transform = facing === 'user' ? 'scaleX(-1)' : '';
+      await video.play().catch(() => {});
+      $('camErr').hidden = true;
+      if (key === 'joinScan' || key === 'replyScan') {
+        $('qrTitle').textContent =
+          key === 'joinScan' ? "Scan the host's code" : "Scan the new player's reply";
+        $('qrHint').textContent = 'Hold the code inside the square.';
+        scanner = scanQr(video, key === 'joinScan' ? onJoinScan : onReplyScan);
+      }
+    } catch (err) {
+      const msg = !window.isSecureContext
+        ? 'The camera needs an https:// page.'
+        : `No camera: ${err.message || err.name}. Allow camera access and reload.`;
+      $('camErr').textContent = msg;
+      $('camErr').hidden = key !== 'play';
+      $('scanText').textContent = msg;
+      $('qrHint').textContent = msg;
     }
-    stream = s;
-    const v = want === 'play' ? $('playVideo') : $('scanVideo');
-    v.srcObject = s;
-    v.style.transform = facing === 'user' ? 'scaleX(-1)' : '';
-    await v.play().catch(() => {});
-    $('camErr').hidden = true;
-  } catch (err) {
-    const msg = !window.isSecureContext
-      ? 'The camera needs the https:// address shown by the server.'
-      : `No camera: ${err.message || err.name}. Allow camera access and reload.`;
-    $('camErr').textContent = msg;
-    $('camErr').hidden = want !== 'play';
-    if (want !== 'play') $('scanText').textContent = msg;
-  }
+  })();
 }
 
 function stopCamera() {
+  scanner?.stop();
+  scanner = null;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   streamFor = null;
@@ -478,12 +647,17 @@ function readAim() {
 }
 
 function readScan() {
-  const box = document.querySelector('.scanBox').getBoundingClientRect();
-  const data = readBox($('scanVideo'), box.left + box.width / 2, box.top + box.height / 2, box.width);
+  const box = document.querySelector('#scan .scanBox').getBoundingClientRect();
+  const data = readBox(
+    $('scanVideo'),
+    box.left + box.width / 2,
+    box.top + box.height / 2,
+    box.width,
+  );
   return data ? sampleShirt(data) : null;
 }
 
-// ---- frame loop: live lock-on, scan preview, death countdown ----
+// ---- frame loop: live lock-on, shirt scan preview, death countdown ----
 let frame = 0;
 function loop() {
   requestAnimationFrame(loop);
@@ -495,7 +669,10 @@ function loop() {
         lockedId = id;
         const p = player(id);
         $('crosshair').classList.toggle('locked', !!p);
-        $('crosshair').style.setProperty('--c', p ? hsvToCss({ ...p.color, s: Math.max(p.color.s, 0.7), v: 1 }) : '#ffffffcc');
+        $('crosshair').style.setProperty(
+          '--c',
+          p ? hsvToCss({ ...p.color, s: Math.max(p.color.s, 0.7), v: 1 }) : '#ffffffcc',
+        );
         $('lockName').textContent = p ? p.name : '';
         $('lockName').style.color = p ? hsvToCss({ ...p.color, v: 1 }) : '';
       }
@@ -533,7 +710,7 @@ function restart(el, cls) {
   el.classList.add(cls);
 }
 
-// Keep the screen on while playing; the lock is lost whenever the page is hidden.
+// Keep the screen on while in a game; the lock is lost whenever the page is hidden.
 async function requestWakeLock() {
   try {
     await navigator.wakeLock?.request('screen');
@@ -542,17 +719,31 @@ async function requestWakeLock() {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && joined) requestWakeLock();
+  if (document.visibilityState === 'visible' && room) requestWakeLock();
 });
 
-// ---- start ----
-if (store.color && store.id) {
-  // Coming back: rejoin straight away.
-  joined = true;
-  editing = false;
+// ---- installable and offline (spec: installable-app) ----
+if ('serviceWorker' in navigator && !DEBUG) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-connect();
+
+// ---- start ----
 render();
 loop();
-// Expose for automated tests.
-window.__bt = { get state() { return state; }, get myId() { return myId; }, readAim };
+if (DEBUG) {
+  // For the automated match: pass codes as text instead of scanning them.
+  window.__bt = {
+    get state() {
+      return state;
+    },
+    get room() {
+      return room;
+    },
+    myId,
+    readAim,
+    code: () => $('qrCanvas').dataset.code,
+    scanAsJoiner: (text) => onJoinScan(text),
+    scanAsHost: (text) => onReplyScan(text),
+    CONNECT_MS,
+  };
+}

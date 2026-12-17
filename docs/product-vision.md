@@ -31,7 +31,7 @@ seconds. The first to reach the elimination count wins.
 | Step | What | State |
 |---|---|---|
 | 0.1 | Shirt-colour hits, a laptop serves the game over Wi-Fi, free-for-all to N eliminations | done |
-| 0.2 | Phone-hosted: one phone hosts and others join by QR code, the host role moves on if the host leaves, installable offline from GitHub Pages | in progress (`phone-hosted-play`) |
+| 0.2 | Phone-hosted: one phone hosts and others join by QR code, the host role moves on if the host leaves, installable offline from GitHub Pages | built (`phone-hosted-play`); awaiting a real-phone test |
 | later | Teams and team colours, game modes (capture the flag, last one standing), power-ups, person detection on top of colour, more blasters | ideas |
 
 ## Non-goals

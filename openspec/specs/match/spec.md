@@ -16,7 +16,7 @@ The lobby SHALL list every player with their name and colour, marking the player
 - **WHEN** two players are in the lobby and one starts a match to 3
 - **THEN** both phones show the match screen
 
-#### Scenario: Thirteenth player
+#### Scenario: A full game
 - **WHEN** a thirteenth player tries to join
 - **THEN** they are told the game is full
 

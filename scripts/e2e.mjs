@@ -1,0 +1,169 @@
+// End-to-end match on three "phones" (headless Chromium with fake cameras), no server but the
+// dev file server: Ana hosts, Bor and Cid join by codes, Ana shoots Bor, then Ana's phone dies
+// and the match goes on under Bor (spec: phone-hosting).
+//
+//   npm run e2e            (SHOTS=dir to keep screenshots)
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 4343;
+const URL = `https://localhost:${PORT}/?debug`;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blaster-e2e-'));
+const shots = process.env.SHOTS;
+
+/** A camera that sees one flat colour (YUV4MPEG2, two frames, looped by Chromium). */
+function camera(name, [r, g, b]) {
+  const W = 320;
+  const H = 240;
+  const Y = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+  const U = Math.round(128 - 0.1687 * r - 0.3313 * g + 0.5 * b);
+  const V = Math.round(128 + 0.5 * r - 0.4187 * g - 0.0813 * b);
+  const frame = Buffer.concat([
+    Buffer.from('FRAME\n'),
+    Buffer.alloc(W * H, Y),
+    Buffer.alloc((W * H) / 4, U),
+    Buffer.alloc((W * H) / 4, V),
+  ]);
+  const file = path.join(tmp, `${name}.y4m`);
+  fs.writeFileSync(
+    file,
+    Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F30:1 Ip A1:1 C420jpeg\n`), frame, frame]),
+  );
+  return file;
+}
+
+const step = (msg) => console.log(`• ${msg}`);
+function check(ok, msg) {
+  if (!ok) throw new Error(`FAILED: ${msg}`);
+  console.log(`  ✓ ${msg}`);
+}
+
+async function phone(name, preset, sees) {
+  const browser = await chromium.launch({
+    args: [
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+      `--use-file-for-fake-video-capture=${camera(name, sees)}`,
+    ],
+  });
+  const ctx = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    permissions: ['camera'],
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log(`  [${name}] page error: ${e.message}`));
+  await page.goto(URL);
+  await page.fill('#name', name);
+  await page.click(`.swatch:has-text("${preset}")`);
+  const id = await page.evaluate(() => window.__bt.myId);
+  return { name, browser, page, id };
+}
+
+const shot = (p, file) => shots && p.page.screenshot({ path: path.join(shots, file) });
+const bt = (p, fn, arg) => p.page.evaluate(fn, arg);
+const hostOf = (p) => bt(p, () => window.__bt.state?.host);
+const hpOf = (p, id) => bt(p, (id) => window.__bt.state?.players.find((x) => x.id === id)?.hp, id);
+
+async function add(host, joiner) {
+  await host.page.click('#addBtn');
+  await host.page.waitForFunction(() => window.__bt.code());
+  const offer = await bt(host, () => window.__bt.code());
+  await shot(host, 'invite.png');
+  await joiner.page.click('#joinBtn');
+  await joiner.page.waitForSelector('#qrscan:not([hidden])');
+  await bt(joiner, (c) => window.__bt.scanAsJoiner(c), offer);
+  await joiner.page.waitForFunction(() => window.__bt.code());
+  const reply = await bt(joiner, () => window.__bt.code());
+  await shot(joiner, 'reply.png');
+  await host.page.click('#showPrimary'); // Scan reply
+  await host.page.waitForSelector('#qrscan:not([hidden])');
+  await bt(host, (c) => window.__bt.scanAsHost(c), reply);
+  await joiner.page.waitForSelector('#lobby:not([hidden])', { timeout: 20000 });
+  await host.page.waitForSelector('#lobby:not([hidden])');
+}
+
+async function fire(p, times) {
+  for (let i = 0; i < times; i++) {
+    await p.page.mouse.click(195, 420);
+    await p.page.waitForTimeout(320);
+  }
+}
+
+const server = spawn(process.execPath, ['scripts/dev-server.mjs'], {
+  cwd: ROOT,
+  env: { ...process.env, PORT: String(PORT) },
+  stdio: 'ignore',
+});
+const phones = [];
+try {
+  await new Promise((r) => setTimeout(r, 1500));
+  step('three phones open the game');
+  const ana = await phone('Ana', 'Red', [30, 70, 160]); // sees Bor's blue shirt
+  const bor = await phone('Bor', 'Blue', [128, 128, 128]); // sees a grey wall
+  const cid = await phone('Cid', 'Green', [30, 70, 160]); // sees Bor's blue shirt
+  phones.push(ana, bor, cid);
+
+  step('Ana hosts; Bor and Cid join by codes');
+  await ana.page.click('#hostBtn');
+  await ana.page.waitForSelector('#lobby:not([hidden])');
+  await add(ana, bor);
+  await add(ana, cid);
+  check((await bt(ana, () => window.__bt.state.players.length)) === 3, 'the host lists 3 players');
+  await bor.page.waitForFunction((id) => window.__bt.room.links.get(id)?.open, cid.id, {
+    timeout: 15000,
+  });
+  check(true, 'Bor and Cid are linked to each other without scanning');
+  await shot(bor, 'lobby.png');
+
+  step('a match to 5; Ana hits Bor twice');
+  await bor.page.click('#killChoices .btn:has-text("5")');
+  await bor.page.click('#startBtn'); // a player who is not hosting can start
+  await ana.page.waitForSelector('#play:not([hidden])');
+  await ana.page.waitForTimeout(2300); // spawn protection
+  await ana.page.waitForSelector('#crosshair.locked');
+  await fire(ana, 2);
+  await bor.page.waitForFunction((id) => window.__bt.state.players.find((p) => p.id === id).hp === 50, bor.id);
+  check((await hpOf(cid, bor.id)) === 50, 'Bor is at 50 on every phone');
+
+  step("Ana's phone dies mid-match");
+  await ana.browser.close();
+  phones.shift();
+  const t0 = Date.now();
+  await bor.page.waitForFunction((id) => window.__bt.state?.host === id, bor.id, { timeout: 12000 });
+  await cid.page.waitForFunction((id) => window.__bt.state?.host === id, bor.id, { timeout: 12000 });
+  check(true, `Bor hosts on both phones after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  check((await hpOf(cid, bor.id)) === 50, 'the match goes on: Bor still at 50');
+  check(
+    (await bt(cid, (id) => window.__bt.state.players.find((p) => p.id === id).connected, ana.id)) ===
+      false,
+    'Ana is shown as left',
+  );
+  check((await bt(bor, () => window.__bt.state.phase)) === 'playing', 'still playing');
+  await shot(cid, 'takeover.png');
+
+  step('Cid finishes Bor under the new host');
+  await cid.page.waitForSelector('#crosshair.locked');
+  await fire(cid, 2);
+  await bor.page.waitForSelector('#dead:not([hidden])', { timeout: 5000 });
+  check(
+    (await bt(bor, (id) => window.__bt.state.players.find((p) => p.id === id).kills, cid.id)) === 1,
+    'Cid has 1 elimination',
+  );
+  await shot(bor, 'eliminated.png');
+  console.log('\nE2E PASSED');
+} catch (e) {
+  console.error(`\n${e.stack || e}`);
+  for (const p of phones) await shot(p, `fail-${p.name}.png`).catch(() => {});
+  process.exitCode = 1;
+} finally {
+  for (const p of phones) await p.browser.close().catch(() => {});
+  server.kill();
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
