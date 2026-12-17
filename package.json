@@ -1,0 +1,16 @@
+{
+  "name": "blaster-tag",
+  "version": "0.1.0",
+  "description": "Camera laser tag for phones on the same Wi-Fi",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "type": "module",
+  "dependencies": {
+    "qrcode-terminal": "^0.12.0",
+    "selfsigned": "^5.5.0",
+    "ws": "^8.23.3"
+  },
+  "private": true
+}

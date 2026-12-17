@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#05070d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Blaster Tag</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="net" class="net" hidden>Connecting…</div>
+
+    <!-- Join: name and shirt colour -->
+    <section id="join" class="screen menu" hidden>
+      <h1 class="logo">BLASTER<span>TAG</span></h1>
+      <p class="sub">Wear a bright, single-colour T-shirt. The others aim at it.</p>
+      <label class="field">
+        <span>Your name</span>
+        <input id="name" maxlength="16" autocomplete="nickname" placeholder="Player" />
+      </label>
+      <div class="field">
+        <span>Your shirt colour</span>
+        <div id="swatches" class="swatches"></div>
+        <button id="scanBtn" class="btn ghost">📷 Scan my shirt</button>
+      </div>
+      <div class="chosen">
+        <i id="chosenDot" class="dot big"></i>
+        <span id="chosenText">Pick or scan your shirt colour</span>
+      </div>
+      <button id="joinBtn" class="btn primary" disabled>Join</button>
+      <p id="joinErr" class="err" hidden></p>
+    </section>
+
+    <!-- Scan the shirt colour with the camera -->
+    <section id="scan" class="screen" hidden>
+      <video id="scanVideo" class="cam" playsinline muted autoplay></video>
+      <div class="scanBox"></div>
+      <div class="scanHelp">Fill the square with your shirt.<br />Ask a friend, or use the selfie camera.</div>
+      <div class="scanBar">
+        <button id="flipBtn" class="btn ghost small">🔄 Flip</button>
+        <div class="scanLive"><i id="scanDot" class="dot big"></i><span id="scanText">…</span></div>
+        <button id="scanCancel" class="btn ghost small">Cancel</button>
+      </div>
+      <button id="scanUse" class="btn primary scanUse" disabled>Use this colour</button>
+    </section>
+
+    <!-- Lobby -->
+    <section id="lobby" class="screen menu" hidden>
+      <h1 class="logo small">BLASTER<span>TAG</span></h1>
+      <h2>Players</h2>
+      <ul id="lobbyPlayers" class="plist"></ul>
+      <p id="lobbyWarn" class="warn" hidden></p>
+      <h2>Eliminations to win</h2>
+      <div id="killChoices" class="choices"></div>
+      <button id="startBtn" class="btn primary">Start match</button>
+      <p id="startHint" class="sub"></p>
+      <button id="changeShirt" class="btn ghost">Change name or shirt</button>
+      <p class="sub small">
+        Play somewhere safe and open. Keep your eyes up when you move.
+      </p>
+    </section>
+
+    <!-- The match -->
+    <section id="play" class="screen" hidden>
+      <video id="playVideo" class="cam" playsinline muted autoplay></video>
+      <div id="hurt" class="hurt"></div>
+      <div id="flash" class="flash"></div>
+      <div id="beam" class="beam"></div>
+      <div id="scores" class="scores"></div>
+      <div id="crosshair" class="crosshair"><div class="ring"></div><div class="dotc"></div></div>
+      <div id="lockName" class="lockName"></div>
+      <div id="hitmark" class="hitmark">✕</div>
+      <div id="toast" class="toast"></div>
+      <div class="hud">
+        <div class="hpWrap">
+          <div class="hpLabel">HP</div>
+          <div class="hpBar"><div id="hpFill" class="hpFill"></div></div>
+        </div>
+        <div id="ammo" class="ammo"></div>
+      </div>
+      <button id="reloadBtn" class="reloadBtn">⟳</button>
+      <div class="tapHint" id="tapHint">Tap anywhere to fire</div>
+      <div id="dead" class="dead" hidden>
+        <div class="deadTitle">ELIMINATED</div>
+        <div id="deadBy" class="deadBy"></div>
+        <div id="deadCount" class="deadCount"></div>
+      </div>
+      <div id="camErr" class="camErr" hidden></div>
+    </section>
+
+    <!-- Match over -->
+    <section id="over" class="screen menu" hidden>
+      <h1 class="logo small">MATCH<span>OVER</span></h1>
+      <div id="winner" class="winner"></div>
+      <ul id="finalScores" class="plist"></ul>
+      <button id="lobbyBtn" class="btn primary">Back to lobby</button>
+    </section>
+
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>
