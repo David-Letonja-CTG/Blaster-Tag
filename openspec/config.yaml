@@ -1,0 +1,26 @@
+schema: spec-driven
+
+context: |
+  BLASTER TAG: camera laser tag for phones. Players wear bright single-colour T-shirts, walk around for real,
+  and shoot each other with sci-fi blasters by pointing the phone camera at another player's shirt.
+  Product vision: docs/product-vision.md. Binding decisions: docs/decisions.md - artifacts must not contradict
+  them without proposing a decision change.
+  A static web app (plain JavaScript modules, no framework, no bundler) that runs in the phone browser.
+  Match rules are pure modules testable in Node without a browser. Hits are decided by colour under the
+  crosshair on the shooter's phone and confirmed by the match's authority.
+  Sci-fi blasters only, never realistic guns. Original art and sound (code-drawn and synthesized).
+  Write OpenSpec artifacts in English.
+
+rules:
+  proposal:
+    - State non-goals explicitly.
+    - Name the playable outcome the change makes possible.
+  specs:
+    - Describe player-visible behavior and rules, not function or file names.
+    - Include edge cases (players leaving, bad input, poor light, full matches) as scenarios.
+  design:
+    - Record which decisions from docs/decisions.md the design relies on.
+    - State which device owns every piece of state (each phone, the host).
+  tasks:
+    - Every task group lands its own tests (Node unit tests or the Playwright match script) as applicable.
+    - Include a final validation group - npm test, npm run e2e, try it on real phones, compare against specs.
