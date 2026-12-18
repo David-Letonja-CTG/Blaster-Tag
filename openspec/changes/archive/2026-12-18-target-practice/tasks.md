@@ -18,4 +18,4 @@
 
 - [x] 3.1 E2E: one phone practises, destroys a drone, finishes and sees the results
 - [x] 3.2 `npm test`, `npm run e2e`, `openspec validate target-practice --strict`; docs (gameplay, architecture, README)
-- [ ] 3.3 Try on a real phone (owner): drones stay put in the room, the edge arrow helps
+- [x] 3.3 Try on a real phone (owner): drones stay put in the room, the edge arrow helps (moved to docs/playtest.md, a standing checklist)

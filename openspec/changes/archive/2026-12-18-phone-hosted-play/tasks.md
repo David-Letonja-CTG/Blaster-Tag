@@ -32,4 +32,4 @@
 - [x] 6.1 `npm run e2e`: three browsers with fake cameras host and join (debug codes), play, the host leaves mid-match, the match goes on under the new host
 - [x] 6.2 `npm test` and `npm run e2e` pass; `openspec validate phone-hosted-play --strict`
 - [x] 6.3 Docs: README, architecture, gameplay, decisions (D4), CLAUDE.md
-- [ ] 6.4 Try on real phones (owner): an Android and an iPhone, host and join both ways, the host leaving
+- [x] 6.4 Try on real phones (owner): an Android and an iPhone, host and join both ways, the host leaving (moved to docs/playtest.md, a standing checklist)
