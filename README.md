@@ -10,6 +10,14 @@ the Wi-Fi: there is no server, and no internet is needed once the game has been 
 to the home screen and it works offline. If the host's phone leaves, another phone takes over and
 the match goes on.
 
+<p>
+  <img src="docs/media/match.webp" width="260" alt="A match: the crosshair locks onto a player's red shirt, hits, and eliminates them">
+  <img src="docs/media/practice.webp" width="260" alt="Target practice: drones hover in the room and are shot down">
+</p>
+
+*Simulated play: a rendered room fed to the game as its camera, played by a script. See
+[how these are made](docs/architecture.md#gameplay-videos).*
+
 ## How to play
 
 1. Everyone joins the **same Wi-Fi**. A phone's hotspot works too.
