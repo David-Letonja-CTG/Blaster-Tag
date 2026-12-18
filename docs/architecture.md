@@ -40,7 +40,7 @@ over (see [Host takeover](#host-takeover)).
 | `art/` | Blender render script, and the source model with its licence (`art/source/`) |
 | `public/sw.js`, `manifest.webmanifest`, `icons/` | Installable and offline |
 | `public/vendor/` | QR libraries copied from `node_modules` on install (not committed) |
-| `scripts/` | `build`, `dev-server` (https on the Wi-Fi), `e2e`, `icons`, `vendor` |
+| `scripts/` | `build`, `dev-server` (https on the Wi-Fi), `e2e`, `icons`, `vendor`, and `media/` (the gameplay videos) |
 | `test/` | Node unit tests (`node --test`) |
 
 ## Who owns what
@@ -187,6 +187,39 @@ stateDiagram-v2
   Down --> Waiting: 3 s later, back at 100
   Waiting --> [*]: 60 s up
 ```
+
+## Gameplay videos
+
+`BLENDER=path/to/blender node scripts/media/make.mjs` makes the README's clips. Nothing in it is
+faked inside the game: the real game runs, and only its camera and the player's hands are
+simulated.
+
+```mermaid
+flowchart LR
+  room["room.py (Blender)<br/>a living room: the camera's footage,<br/>and its turn and tilt per frame"]
+  play["make.mjs (Playwright)<br/>headless phones play a match<br/>and a practice round"]
+  out["media-out/*.mp4 (full, not committed)<br/>docs/media/*.webp (README clips)"]
+  room -- "y4m: Chromium's fake camera" --> play
+  play -- "screen recordings" --> out
+```
+
+- **The footage:** `room.py` renders 12 s loops at 30 fps, with a 60° vertical field of view like
+  the practice view.
+  - **match:** a player in a red shirt steps side to side and ducks once. The camera follows them
+    a little late, with some hand shake.
+  - **practice:** the camera turns between three spots in the empty room and rests on each.
+- **A match:** Ana (blue) hosts, and Bor (red) joins by codes. Ana's camera sees the match footage,
+  so her colour detection really finds the red shirt. A script taps whenever her crosshair locks
+  on, with the odd hurried miss. Bor's compass heading follows his camera, so his damage arc turns
+  with it.
+- **Practice:** the view is set from the footage's track on every frame, so the drones stay put in
+  the room as the camera turns. Each new drone is moved onto a free resting spot, where the camera
+  will come to it.
+- **Recording:** a CDP screencast, resampled to 30 fps. Blender's built-in FFmpeg writes the
+  MP4s. The WebP clips are 10 s at 12 fps, encoded by Chromium's canvas and joined into one
+  animated WebP by `make.mjs`.
+- **Rendering:** the footage takes about 5 minutes on a GTX 1660, and it is reused while
+  `media-out/footage/` exists. Delete that folder after changing `room.py`.
 
 ## The blaster picture
 

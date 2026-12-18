@@ -37,6 +37,7 @@ npm run dev          # https on the Wi-Fi to try changes on phones (accept the c
 npm run build        # dist/ for Pages (CI does this and publishes main)
 npm run icons        # re-render the PNG icons from public/icons/icon.svg
 blender -b -P art/render_blaster.py   # re-render the on-screen blaster (Blender 4.5)
+BLENDER=… node scripts/media/make.mjs  # gameplay videos: rendered room as the camera, recorded play
 npx playwright install chromium   # once per machine, for e2e and icons
 ```
 
