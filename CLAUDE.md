@@ -62,4 +62,5 @@ Typos, refactors and tuning numbers don't need one.
 
 - Prettier style: 100 columns, single quotes.
 - Comments explain *why* and point at the spec or decision (`spec: phone-hosting`, `D3`).
+- Diagrams in docs are Mermaid (` ```mermaid `), never ASCII art; GitHub draws them.
 - Report honestly what is implemented, tested, and still missing.
