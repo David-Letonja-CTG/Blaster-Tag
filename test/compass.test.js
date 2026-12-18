@@ -27,3 +27,11 @@ test('the shooter direction, seen from the hit player', () => {
   // Wrap-around: Bor faces 350, Ana faces 260 (west-ish) → she is to his right.
   assert.equal(shooterDirection(260, 350), 90);
 });
+
+test('the camera pitch: upright is level, tilting the top back looks up', async () => {
+  const { cameraPitch } = await import('../public/js/compass.js');
+  assert.ok(Math.abs(cameraPitch(90, 0)) < 1e-9, 'upright');
+  assert.ok(Math.abs(cameraPitch(120, 0) - 30) < 1e-9, 'tilted back 30°: looks up 30°');
+  assert.ok(Math.abs(cameraPitch(60, 0) + 30) < 1e-9, 'tilted forward: looks down');
+  assert.ok(Math.abs(cameraPitch(0, 0) + 90) < 1e-9, 'flat on a table, screen up: looks at the floor');
+});

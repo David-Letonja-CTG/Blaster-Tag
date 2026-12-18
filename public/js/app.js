@@ -4,7 +4,14 @@ import { Room, CONNECT_MS } from './net/room.js';
 import { isCode } from './net/signal.js';
 import { drawQr, scanQr } from './qr.js';
 import { RULES } from './game.js';
-import { currentHeading, setHeadingForTest, shooterDirection, startCompass } from './compass.js';
+import {
+  currentHeading,
+  currentView,
+  setHeadingForTest,
+  shooterDirection,
+  startCompass,
+} from './compass.js';
+import { DRILL, Drill, angleBetween, wrap180 } from './practice.js';
 
 // ---- tuning (each phone's own; the host owns health and scores) ----
 const MAG_SIZE = 10;
@@ -18,7 +25,7 @@ const NO_LINK =
 
 const DEBUG = new URLSearchParams(location.search).has('debug');
 const $ = (id) => document.getElementById(id);
-const screens = ['join', 'scan', 'qrscan', 'qrshow', 'lobby', 'play', 'over'];
+const screens = ['join', 'scan', 'qrscan', 'qrshow', 'lobby', 'play', 'over', 'drill'];
 
 // ---- this phone's player (remembered) ----
 const store = {
@@ -56,7 +63,8 @@ let chosenColor = store.color;
 let killChoice = 5;
 /**
  * Screens that are not the match's own: 'join' | 'shirt' | 'joinScan' | 'reply' | 'invite' |
- * 'replyScan', or null to follow the match (lobby, play, over).
+ * 'replyScan' | 'practice' | 'drill' (practice results), or null to follow the match (lobby,
+ * play, over).
  */
 let ui = 'join';
 let editing = false; // on the join screen while in a room
@@ -124,7 +132,16 @@ function show(name) {
 }
 
 function render() {
-  if (ui === 'join' || (ui === null && (!room || !state)) || editing) {
+  const practicing = ui === 'practice';
+  $('play').classList.toggle('practice', practicing);
+  $('quitBtn').hidden = !practicing;
+  if (practicing) {
+    show('play');
+    renderPractice();
+  } else if (ui === 'drill') {
+    show('drill');
+    renderDrill();
+  } else if (ui === 'join' || (ui === null && (!room || !state)) || editing) {
     show('join');
     renderJoin();
   } else if (ui === 'shirt') show('scan');
@@ -518,9 +535,14 @@ function reload() {
 }
 
 function fire() {
-  const m = me();
-  if (!m || m.hp <= 0 || state.phase !== 'playing') return;
+  const practicing = ui === 'practice';
   const now = performance.now();
+  if (practicing) {
+    if (!drill?.running(now)) return;
+  } else {
+    const m = me();
+    if (!m || m.hp <= 0 || state.phase !== 'playing') return;
+  }
   if (now - lastFire < FIRE_GAP_MS || reloading) return;
   if (ammo <= 0) {
     sfx.empty();
@@ -533,8 +555,9 @@ function fire() {
   sfx.fire();
   shootEffects();
   $('tapHint').hidden = true;
-  const target = readAim(); // read the frame at the moment of the shot
-  if (target) {
+  const target = practicing ? null : readAim(); // read the frame at the moment of the shot
+  if (practicing) practiceShot(now);
+  else if (target) {
     // A faint marker at once; the full one comes with the host's confirmation.
     const hm = $('hitmark');
     hm.classList.remove('go', 'kill');
@@ -571,6 +594,10 @@ $('play').addEventListener('pointerdown', (e) => {
   if (e.target === $('reloadBtn')) return;
   fire();
 });
+$('quitBtn').addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  quitPractice();
+});
 $('reloadBtn').addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   reload();
@@ -587,24 +614,31 @@ function onHit(ev) {
     if (ev.killed) killedBy = ev.by;
     else toast(`Hit by ${by?.name ?? '?'}`, by?.color);
   } else if (ev.by === myId) {
-    const hm = $('hitmark');
-    hm.classList.remove('pending');
-    hm.classList.toggle('kill', ev.killed);
-    restart(hm, 'go');
-    damageNumber(ev.damage, ev.killed);
-    if (ev.killed) {
-      sfx.kill();
-      toast(`You eliminated ${target?.name ?? '?'}!`, target?.color);
-      const now = performance.now();
-      streak = now - lastKillAt <= STREAK_MS ? streak + 1 : 1;
-      lastKillAt = now;
-      if (streak >= 2) {
-        $('streak').textContent = STREAK_NAMES[streak] ?? 'RAMPAGE!';
-        restart($('streak'), 'go');
-      }
-    } else sfx.hitConfirm();
+    myHit(ev.damage, ev.killed);
+    if (ev.killed) toast(`You eliminated ${target?.name ?? '?'}!`, target?.color);
   } else if (ev.killed) {
     toast(`${by?.name} eliminated ${target?.name}`);
+  }
+}
+
+/** The shooter's side of a hit: marker, damage number, sound, multi-kill callouts. */
+function myHit(damage, killed) {
+  const hm = $('hitmark');
+  hm.classList.remove('pending');
+  hm.classList.toggle('kill', killed);
+  restart(hm, 'go');
+  damageNumber(damage, killed);
+  if (!killed) {
+    sfx.hitConfirm();
+    return;
+  }
+  sfx.kill();
+  const now = performance.now();
+  streak = now - lastKillAt <= STREAK_MS ? streak + 1 : 1;
+  lastKillAt = now;
+  if (streak >= 2) {
+    $('streak').textContent = STREAK_NAMES[streak] ?? 'RAMPAGE!';
+    restart($('streak'), 'go');
   }
 }
 
@@ -659,7 +693,8 @@ function cameraWanted() {
   // Hidden while the host shows a code: keeps the phone's real Wi-Fi address in the code.
   if (ui === 'invite') return ['invite', 'environment', $('inviteVideo')];
   if (ui === 'reply') return ['reply', 'environment', $('inviteVideo')];
-  if (ui === null && state?.phase === 'playing') return ['play', 'environment', $('playVideo')];
+  if ((ui === null && state?.phase === 'playing') || ui === 'practice')
+    return ['play', 'environment', $('playVideo')];
   return null;
 }
 
@@ -753,12 +788,216 @@ function readScan() {
   return data ? sampleShirt(data) : null;
 }
 
+// ---- target practice (spec: practice) ----
+const VIEW_FOV = 60; // degrees of the rear camera's picture from the screen's top to bottom
+const BEST_KEY = 'bt.practiceBest';
+let drill = null;
+let lastView = { yaw: 0, pitch: 0 };
+let testView = null; // the automated test points the view by hand
+let lockedDrone = null;
+let drillResult = null;
+const droneEls = new Map();
+
+$('practiceBtn').onclick = async () => {
+  unlockAudio();
+  requestWakeLock();
+  // iPhone asks for motion access during the tap; then give the sensors a moment to report.
+  await startCompass();
+  for (let i = 0; i < 10 && !currentView(); i++) await new Promise((r) => setTimeout(r, 60));
+  startPractice();
+};
+$('drillAgain').onclick = () => startPractice();
+$('drillBack').onclick = () => {
+  ui = 'join';
+  render();
+};
+
+function startPractice() {
+  const v = currentView();
+  if (v) lastView = v;
+  drill = new Drill({ now: performance.now(), wide: !!v, startYaw: v?.yaw ?? 0 });
+  ammo = MAG_SIZE;
+  reloading = false;
+  streak = 0;
+  lockedDrone = undefined;
+  clearDrones();
+  ui = 'practice';
+  render();
+}
+
+function quitPractice() {
+  drill = null;
+  clearDrones();
+  ui = 'join';
+  render();
+}
+
+function endPractice() {
+  const best = Number(localStorage.getItem(BEST_KEY)) || 0;
+  const newBest = drill.score > best;
+  if (newBest) localStorage.setItem(BEST_KEY, String(drill.score));
+  drillResult = {
+    score: drill.score,
+    hits: drill.hits,
+    shots: drill.shots,
+    accuracy: drill.accuracy,
+    best: Math.max(best, drill.score),
+    newBest,
+  };
+  drill = null;
+  clearDrones();
+  ui = 'drill';
+  render();
+}
+
+function renderPractice() {
+  $('play').classList.remove('down');
+  $('lowhp').classList.remove('on');
+  $('dead').hidden = true;
+  $('camErr').hidden = true;
+  $('droneArrow').hidden = true;
+  renderAmmo();
+}
+
+function renderDrill() {
+  const r = drillResult;
+  if (!r) return;
+  $('drillScore').textContent = String(r.score);
+  $('drillNew').hidden = !r.newBest;
+  $('drillAcc').textContent = `${Math.round(r.accuracy * 100)}%`;
+  $('drillHits').textContent = `${r.hits} / ${r.shots}`;
+  $('drillBest').textContent = String(r.best);
+}
+
+/** Where the camera looks: the sensors with them, straight ahead without. */
+function practiceView() {
+  if (testView) return testView;
+  if (!drill?.wide) return { yaw: 0, pitch: 0 };
+  const v = currentView();
+  if (v) lastView = v;
+  return lastView;
+}
+
+/** The crosshair circle's radius, in degrees of view. */
+function aimRadius() {
+  return ($('crosshair').getBoundingClientRect().width / 2) * (VIEW_FOV / innerHeight);
+}
+
+function practiceShot(now) {
+  const hit = drill.shoot(practiceView(), aimRadius(), now);
+  if (!hit) return;
+  const el = droneEls.get(hit.drone.id);
+  if (el) restart(el, 'hit');
+  myHit(hit.damage, hit.killed);
+}
+
+function clearDrones() {
+  for (const el of droneEls.values()) el.remove();
+  droneEls.clear();
+  $('droneArrow').hidden = true;
+  // Leave the crosshair as a match expects it.
+  lockedDrone = undefined;
+  lockedId = null;
+  $('crosshair').classList.remove('locked');
+  $('crosshair').style.setProperty('--c', '#ffffffcc');
+  $('tag').classList.remove('on');
+  $('goal').classList.remove('hurry');
+}
+
+function droneEl(id) {
+  let el = droneEls.get(id);
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'drone';
+    el.innerHTML = '<i class="rotor l"></i><i class="rotor r"></i><b class="body"><b class="eye"></b></b>';
+    $('drones').append(el);
+    droneEls.set(id, el);
+  }
+  return el;
+}
+
+function practiceFrame() {
+  const now = performance.now();
+  if (!drill) return;
+  if (!drill.running(now)) {
+    endPractice();
+    return;
+  }
+  drill.tick(now);
+  const view = practiceView();
+  const degPerPx = VIEW_FOV / innerHeight;
+  const ch = $('crosshair').getBoundingClientRect();
+  const cx = ch.left + ch.width / 2;
+  const cy = ch.top + ch.height / 2;
+
+  // Drones, placed by the view; the destroyed ones burst and go.
+  const live = new Set();
+  let onScreen = false;
+  let nearest = null;
+  for (const p of drill.dronesAt(now)) {
+    live.add(p.drone.id);
+    const x = cx + wrap180(p.yaw - view.yaw) / degPerPx;
+    const y = cy - (p.pitch - view.pitch) / degPerPx;
+    const el = droneEl(p.drone.id);
+    el.style.transform = `translate(${x}px, ${y}px)`;
+    el.style.setProperty('--hp', String(p.drone.hp / DRILL.hp));
+    if (x > -40 && x < innerWidth + 40 && y > -40 && y < innerHeight + 40) onScreen = true;
+    const dist = angleBetween(p, view);
+    if (!nearest || dist < nearest.dist) nearest = { p, dist };
+  }
+  for (const [id, el] of droneEls) {
+    if (live.has(id)) continue;
+    droneEls.delete(id);
+    el.classList.add('boom');
+    el.addEventListener('animationend', () => el.remove(), { once: true });
+  }
+
+  // The edge arrow toward the nearest drone when none is in view.
+  const arrow = $('droneArrow');
+  arrow.hidden = onScreen || !nearest;
+  if (!onScreen && nearest) {
+    const dx = wrap180(nearest.p.yaw - view.yaw);
+    const dy = nearest.p.pitch - view.pitch;
+    const a = Math.atan2(dx, dy); // 0 = up, clockwise
+    const r = Math.min(innerWidth, innerHeight) / 2 - 46;
+    arrow.style.transform = `translate(${cx + Math.sin(a) * r}px, ${cy - Math.cos(a) * r}px) rotate(${a}rad)`;
+  }
+
+  // Lock-on, as on a player.
+  const d = drill.aimed(view, aimRadius(), now);
+  if (d?.id !== lockedDrone) {
+    lockedDrone = d?.id;
+    $('crosshair').classList.toggle('locked', !!d);
+    $('crosshair').style.setProperty('--c', d ? '#ff5470' : '#ffffffcc');
+    $('tag').classList.toggle('on', !!d);
+    $('lockName').textContent = d ? 'DRONE' : '';
+    $('lockName').style.color = d ? '#ff5470' : '';
+  }
+  if (d) {
+    const hp = d.hp / DRILL.hp;
+    $('tagHp').style.width = `${hp * 100}%`;
+    $('tagHp').classList.toggle('low', hp <= 0.25);
+  }
+
+  // The timer and score, a few times a second.
+  if (frame % 6 === 0) {
+    const s = Math.ceil(drill.timeLeft(now) / 1000);
+    $('goal').textContent = `Practice · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    $('goal').classList.toggle('hurry', s <= 10);
+    const chip = document.createElement('div');
+    chip.className = 'chip me';
+    chip.append(text('Drones'), text(String(drill.score), 'num'));
+    $('scores').replaceChildren(chip);
+  }
+}
+
 // ---- frame loop: live lock-on, shirt scan preview, death countdown ----
 let frame = 0;
 function loop() {
   requestAnimationFrame(loop);
   frame++;
-  if (!$('play').hidden) {
+  if (!$('play').hidden && ui === 'practice') practiceFrame();
+  else if (!$('play').hidden) {
     if (frame % 2 === 0) {
       const id = readAim();
       if (id !== lockedId) {
@@ -855,6 +1094,11 @@ if (DEBUG) {
     scanAsJoiner: (text) => onJoinScan(text),
     scanAsHost: (text) => onReplyScan(text),
     setHeading: (h) => setHeadingForTest(h),
+    get drill() {
+      return drill;
+    },
+    setView: (v) => (testView = v),
+    finishPractice: () => drill?.finish(performance.now()),
     CONNECT_MS,
   };
 }

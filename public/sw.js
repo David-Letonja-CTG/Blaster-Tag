@@ -10,6 +10,7 @@ const FILES = [
   'js/app.js',
   'js/color.js',
   'js/compass.js',
+  'js/practice.js',
   'js/game.js',
   'js/qr.js',
   'js/sound.js',

@@ -34,6 +34,20 @@
 | Eliminated | Out for 6 s, then back with 2 s of protection. |
 | Winning | The first to reach the elimination count wins. |
 
+## Target practice
+
+**Target practice** on the start screen is a 60-second round alone: no shirt colour, no other
+phones, no Wi-Fi.
+- **The drones:** three glowing drones hover around you over the camera picture.
+  - With motion sensors, each drone keeps its place in the room. Turn and tilt the phone to find
+    them; an arrow at the edge points to the nearest one.
+  - Without sensors (a laptop, or motion access refused on iPhone), they float in front of you.
+- **Shooting them:** a drone takes four hits, like a player. The blaster, charges, reload, markers
+  and multi-kill callouts are the same as in a match. A destroyed drone is replaced after 0.6 s.
+- **Ending a round:**
+  - **Time up:** the results show drones destroyed, accuracy, and your best score on this phone.
+  - **✕** quits at any time, with no results.
+
 ## When the host leaves
 
 If the host's phone dies, locks or leaves, the player who joined earliest takes over within a few
