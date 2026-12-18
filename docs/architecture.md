@@ -4,18 +4,22 @@ Blaster Tag is a static web app: plain JavaScript modules, no framework, no bund
 Pages publishes it, and after one visit it runs offline. During play there is no server: phones on
 one Wi-Fi link directly with WebRTC data channels, and one of them hosts the match (D3, D4).
 
+```mermaid
+flowchart TB
+  pages["GitHub Pages<br/>only to load or update the app"]
+  subgraph wifi["One Wi-Fi · no internet needed during play"]
+    ana["Ana · host<br/>runs Game, sends state"]
+    bor["Bor<br/>keeps the last state"]
+    cid["Cid<br/>keeps the last state"]
+    ana <-->|WebRTC| bor
+    ana <-->|WebRTC| cid
+    bor <-->|WebRTC| cid
+  end
+  pages -. "https: first visit and updates" .-> wifi
 ```
-              GitHub Pages (only to load or update the app)
-                          │ https
-     ┌────────────────────┼────────────────────┐
-     ▼                    ▼                    ▼
- ┌────────┐  WebRTC  ┌────────┐  WebRTC  ┌────────┐
- │ Ana    │◄────────►│ Bor    │◄────────►│ Cid    │     same Wi-Fi,
- │ (host) │◄──────────────────────────────►│        │     no internet needed
- └────────┘          └────────┘          └────────┘
-  runs Game            keeps the last state; the earliest seat
-  sends state          takes over if the host goes silent
-```
+
+Every phone links to every other. If the host goes silent, the phone with the earliest seat takes
+over (see [Host takeover](#host-takeover)).
 
 ## Files
 
@@ -50,6 +54,20 @@ one Wi-Fi link directly with WebRTC data channels, and one of them hosts the mat
 
 ## Joining
 
+```mermaid
+sequenceDiagram
+  participant H as Host phone
+  participant J as Joining phone
+  H->>H: make an offer, wait for ICE (camera on)
+  H-->>J: QR code: the offer (about 120 characters)
+  J->>J: rebuild the full description, answer
+  J-->>H: QR code: the answer
+  H->>J: the data channel opens
+  J->>H: hello (name, shirt colour)
+  H->>J: welcome, then the state
+  Note over H,J: Other players link to the new one through the host (sig messages), with no QR.
+```
+
 1. The host makes a WebRTC offer. `signal.js` squeezes it into a code of about 120 characters,
    shown as a QR.
 2. The joiner scans it, rebuilds the full description, answers, and shows the answer's code.
@@ -63,7 +81,44 @@ while it makes a code.
 Players without a link to each other negotiate one through the host (`sig` messages, no QR). The
 player with the later seat makes the offer.
 
+## A hit
+
+The shooter's phone only claims a hit. The host decides, and everyone hears the result.
+
+```mermaid
+sequenceDiagram
+  participant S as Shooter
+  participant H as Host (Game)
+  participant T as Target
+  participant O as Other players
+  S->>S: the crosshair sees the target's shirt colour, a faint marker
+  S->>H: hit claim: target, compass heading (dir)
+  H->>H: Game.hit checks the gap between hits, protection and health
+  alt accepted
+    H->>S: hit event, then the state
+    H->>T: hit event, then the state
+    H->>O: hit event, then the state
+    S->>S: full marker and −25
+    T->>T: red flash, vibration, arc toward the shooter from dir
+  else refused (spawn protection, too soon)
+    Note over S: only the faint marker stays
+  end
+```
+
 ## Host takeover
+
+```mermaid
+flowchart TD
+  silent["No state from the host for 4 s,<br/>or its link closed"] --> choose["chooseHost: the lowest seat among<br/>the players I can reach, and me"]
+  choose -->|another player| wait["Wait for that player's state"]
+  choose -->|me| restore["Game.restore from the last state,<br/>mark unreachable players as left,<br/>send the state"]
+  restore --> rival["Another host's state arrives"]
+  rival --> left{"Does it mark<br/>me as left?"}
+  left -->|yes| down["Step down,<br/>tell my players: moved"]
+  left -->|no| seat{"Is its seat earlier, and<br/>did I not take over from it?"}
+  seat -->|yes| down
+  seat -->|no| stay["Stay host,<br/>send it my state"]
+```
 
 The host sends `state` on every change and at least once a second. A player who hears nothing for
 4 s, or whose link to the host closes, chooses the next host: the lowest seat among the players it
@@ -77,11 +132,20 @@ A host that steps down tells its players where the match `moved`.
 
 ## Tests
 
-- `npm test`: the match rules, colour detection, signal codes (with a QR encode and decode), and
-  the takeover choice.
+- `npm test`:
+  - the match rules, colour detection, and signal codes (with a QR encode and decode);
+  - the takeover choice, and the host passing on the shooter's heading;
+  - the compass and view maths;
+  - target practice: placement, hits, timer, and the drones firing back.
 - `npm run e2e`: three headless Chromium "phones" with fake cameras.
-  - They host and join (the codes are passed as text with `?debug`) and play.
-  - The host is closed mid-match, and the test checks the match goes on under the next host.
+  - **Camera screens:** their buttons sit at the bottom and work.
+  - **Practice:** one phone practises alone: drones, a destroyed drone, a drone firing back, the
+    edge arrow, and the results.
+  - **A match:** the phones host and join, with the codes passed as text through `?debug`, and
+    play. The tests check the blaster, the target tag, the health number and the damage arc.
+  - **Takeover:** the host is closed mid-match, and the match goes on under the next host.
+  - **Screenshots:** with `SHOTS=dir`, it saves them of every screen and plays a match to the
+    end for the results.
 
 ## Publishing
 
@@ -110,6 +174,19 @@ There is no room and no host. `Drill` owns the round, and `app.js` draws it on t
   gyroscope's, relative to where the phone started, so it is smooth and needs no north.
 - **Without readings at the start,** the round is placed in front of the screen at a fixed view.
 - **Best score:** kept in `localStorage` (`bt.practiceBest`).
+
+`Drill.tick` runs the drones' attacks and returns events (`charge`, `shot`, `up`) for the screen:
+
+```mermaid
+stateDiagram-v2
+  [*] --> Waiting: round starts (no attack for 3 s)
+  Waiting --> Charging: gap over (3.5–6 s), one drone picked
+  Charging --> Waiting: drone destroyed, its shot stopped
+  Charging --> Waiting: it fires, the player loses 25
+  Charging --> Down: it fires, the player is at 0
+  Down --> Waiting: 3 s later, back at 100
+  Waiting --> [*]: 60 s up
+```
 
 ## The blaster picture
 

@@ -21,6 +21,47 @@
    It takes two scans per player. Once in, players are linked to each other automatically.
 4. Anyone picks the eliminations to win (3, 5, 10 or 15) and taps **Start match**.
 
+### Joining, screen by screen
+
+```mermaid
+stateDiagram-v2
+  state "Start: name and shirt" as Start
+  state "Scan my shirt" as Shirt
+  state "Scan the host's code" as ScanInvite
+  state "Show my reply code" as Reply
+  state "Lobby" as Lobby
+  state "Show the invite code" as Invite
+  state "Scan the reply" as ScanReply
+
+  [*] --> Start
+  Start --> Shirt: Scan my shirt
+  Shirt --> Start: Use this colour
+  Start --> Lobby: Host game
+  Start --> ScanInvite: Join game
+  ScanInvite --> Reply: code scanned
+  Reply --> Lobby: the host scans it
+  Lobby --> Invite: Add player
+  Invite --> ScanReply: Scan reply
+  ScanReply --> Lobby: reply scanned
+```
+
+Every scan screen has **Cancel**, and a waiting joiner can cancel too. **Done** closes the invite.
+
+### A match, start to end
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Lobby" as Lobby
+  state "Match" as Match
+  state "Match over" as Over
+  [*] --> Lobby
+  Lobby --> Match: Start match
+  Match --> Over: someone reaches the goal
+  Over --> Lobby: Back to lobby
+  Lobby --> [*]: Leave game
+```
+
 ## In a match
 
 | | |
@@ -53,6 +94,20 @@ phones, no Wi-Fi.
   - **Time up:** the results show drones destroyed, accuracy, times downed, and your best score on
     this phone.
   - **✕** quits at any time, with no results.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Start" as Start
+  state "Practice round" as Round
+  state "Time up" as Drill
+  [*] --> Start
+  Start --> Round: Target practice
+  Round --> Drill: 60 s up
+  Round --> Start: ✕
+  Drill --> Round: Again
+  Drill --> Start: Back
+```
 
 ## When the host leaves
 
