@@ -63,6 +63,7 @@ async function phone(name, preset, sees) {
   await page.fill('#name', name);
   await page.click(`.swatch:has-text("${preset}")`);
   const id = await page.evaluate(() => window.__bt.myId);
+  if (shots && name === 'Ana') await page.screenshot({ path: path.join(shots, 'join.png') });
   return { name, browser, page, id };
 }
 
@@ -148,6 +149,8 @@ try {
   await fire(ana, 1);
   await bor.page.waitForFunction((id) => window.__bt.state.players.find((p) => p.id === id).hp === 50, bor.id);
   check((await hpOf(cid, bor.id)) === 50, 'Bor is at 50 on every phone');
+  check((await bor.page.textContent('#hpNum')) === '50', "Bor's health number shows 50");
+  check((await bor.page.textContent('#goal')) === 'First to 5', 'the goal shows at the top');
   check(
     (await ana.page.$eval('#tagHp', (e) => e.style.width)) === '50%',
     "Ana's target tag shows Bor at half health",
@@ -184,6 +187,22 @@ try {
     'Cid has 1 elimination',
   );
   await shot(bor, 'eliminated.png');
+
+  if (shots) {
+    // Screenshots only: Cid's claims finish the match, to show the results screen.
+    step('screenshots: Cid plays the match out');
+    for (let t = Date.now(); Date.now() - t < 60000; ) {
+      const phase = await cid.page.evaluate((target) => {
+        if (window.__bt.state.phase === 'playing') window.__bt.room.send({ t: 'hit', target });
+        return window.__bt.state.phase;
+      }, bor.id);
+      if (phase !== 'playing') break;
+      await cid.page.waitForTimeout(300);
+    }
+    await cid.page.waitForSelector('#over:not([hidden])');
+    await cid.page.waitForTimeout(500);
+    await shot(cid, 'results.png');
+  }
   console.log('\nE2E PASSED');
 } catch (e) {
   console.error(`\n${e.stack || e}`);

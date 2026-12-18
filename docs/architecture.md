@@ -21,7 +21,7 @@ one Wi-Fi link directly with WebRTC data channels, and one of them hosts the mat
 
 | Path | What it does |
 |---|---|
-| `public/index.html`, `style.css` | All screens, as sections shown one at a time |
+| `public/index.html`, `style.css` | All screens, as sections shown one at a time. The style's last part is the look (spec `look`): the menus' neon grid, cut corners, the match visor. Over the camera only transforms and opacity animate, and `prefers-reduced-motion` stops decorative motion. |
 | `public/js/app.js` | Screens, camera, firing, HUD, the joining flow |
 | `public/js/color.js` | Shirt-colour detection: the pixels under the crosshair, in HSV (D2) |
 | `public/js/game.js` | The match rules: pure, with no network and no timers. It runs on the host. |
