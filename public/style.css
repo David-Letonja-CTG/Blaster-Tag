@@ -1749,3 +1749,9 @@ input:focus {
     animation: none;
   }
 }
+
+/* The camera screens' bottom buttons keep their place: \`.btn\` above sets position: relative,
+   which would move them to the top, under the phone's status bar. */
+.btn.scanUse {
+  position: absolute;
+}

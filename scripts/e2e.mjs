@@ -90,6 +90,13 @@ async function add(host, joiner) {
   await host.page.waitForSelector('#lobby:not([hidden])');
 }
 
+/** The element is in the bottom fifth of the screen, where a thumb reaches it. */
+async function atBottom(p, sel) {
+  const box = await p.page.locator(sel).boundingBox();
+  const h = p.page.viewportSize().height;
+  return box !== null && box.y > h * 0.8 && box.y + box.height <= h;
+}
+
 async function fire(p, times) {
   for (let i = 0; i < times; i++) {
     await p.page.mouse.click(195, 420);
@@ -110,6 +117,23 @@ try {
   const bor = await phone('Bor', 'Blue', [128, 128, 128]); // sees a grey wall
   const cid = await phone('Cid', 'Green', [30, 70, 160]); // sees Bor's blue shirt
   phones.push(ana, bor, cid);
+
+  step('the camera screens\' buttons can be tapped');
+  await ana.page.click('#scanBtn');
+  await ana.page.waitForSelector('#scanUse:not([disabled])');
+  await shot(ana, 'scan.png');
+  check(await atBottom(ana, '#scanUse'), 'Use this colour sits at the bottom');
+  await ana.page.click('#scanUse', { timeout: 3000 });
+  check(
+    (await ana.page.textContent('#chosenText')) === 'Scanned shirt colour',
+    'Use this colour takes the scanned shirt',
+  );
+  await ana.page.click('.swatch:has-text("Red")');
+  await bor.page.click('#joinBtn');
+  await bor.page.waitForSelector('#qrscan:not([hidden])');
+  check(await atBottom(bor, '#qrCancel'), 'Cancel sits at the bottom of the QR scan');
+  await bor.page.click('#qrCancel', { timeout: 3000 });
+  check(await bor.page.isVisible('#join'), 'Cancel leaves the QR scan');
 
   step('Ana hosts; Bor and Cid join by codes');
   await ana.page.click('#hostBtn');
