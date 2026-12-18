@@ -157,6 +157,14 @@ try {
     await bor.page.waitForTimeout(320);
   }
   check((await bt(bor, () => window.__bt.drill.score)) === 1, 'four hits destroy a drone');
+  await bt(bor, () => window.__bt.droneFires());
+  await bor.page.waitForFunction(() => Number(document.getElementById('hpNum').textContent) <= 75);
+  check(await bor.page.isVisible('#hpNum'), 'a drone hits back: health drops');
+  check(
+    await bor.page.$eval('#arc', (e) => e.classList.contains('go')),
+    'the arc points toward the drone that fired',
+  );
+  await shot(bor, 'practice-hit.png');
   await bt(bor, () => window.__bt.setView({ yaw: 120, pitch: 0 })); // facing away from them all
   await bor.page.waitForSelector('#droneArrow:not([hidden])');
   const arrow = await bor.page.locator('#droneArrow').boundingBox();

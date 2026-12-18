@@ -8,6 +8,12 @@ export const DRILL = {
   replaceMs: 600, // a destroyed drone's replacement appears after this
   hp: RULES.maxHp, // a drone takes as many hits as a player
   damage: RULES.damage,
+  // Drones fire back: the player has a player's health and takes a player's damage.
+  playerHp: RULES.maxHp,
+  graceMs: 3000, // no attack before this far into the round
+  attackGapMs: [3500, 6000], // from one shot (or getting back up) to the next charge
+  chargeMs: 1200, // the warning before a drone fires
+  downMs: 3000,
 };
 
 /** Degrees in (−180, 180]. */
@@ -39,6 +45,12 @@ export class Drill {
     this.score = 0;
     this.shots = 0;
     this.hits = 0;
+    this.hp = DRILL.playerHp;
+    this.downs = 0;
+    this.down = false;
+    this.downUntil = 0;
+    this.charging = null; // { droneId, firesAt }
+    this.nextAttackAt = now + DRILL.graceMs;
     for (let i = 0; i < DRILL.alive; i++) this.#spawn(now);
   }
 
@@ -59,13 +71,48 @@ export class Drill {
     return this.shots ? this.hits / this.shots : 0;
   }
 
-  /** Brings in replacements that are due. */
+  isDown(now) {
+    return this.down && now < this.downUntil;
+  }
+
+  /**
+   * Moves the round on: replacements, getting back up, and the drones' attacks. Returns what
+   * happened for the screen to show: { t: 'charge', drone }, { t: 'shot', drone, damage, hp,
+   * downed }, { t: 'up' }.
+   */
   tick(now) {
-    if (!this.running(now)) return;
+    const events = [];
+    if (!this.running(now)) return events;
     while (this.due.length && this.due[0] <= now) {
       this.due.shift();
       this.#spawn(now);
     }
+    if (this.down && now >= this.downUntil) {
+      this.down = false;
+      this.hp = DRILL.playerHp;
+      this.nextAttackAt = now + this.#gap();
+      events.push({ t: 'up' });
+    }
+    if (this.charging && now >= this.charging.firesAt) {
+      const drone = this.drones.find((d) => d.id === this.charging.droneId);
+      this.charging = null;
+      this.nextAttackAt = now + this.#gap();
+      if (drone && !this.down) {
+        this.hp = Math.max(0, this.hp - DRILL.damage);
+        const downed = this.hp === 0;
+        if (downed) {
+          this.down = true;
+          this.downs++;
+          this.downUntil = now + DRILL.downMs;
+        }
+        events.push({ t: 'shot', drone, damage: DRILL.damage, hp: this.hp, downed });
+      }
+    } else if (!this.charging && !this.down && now >= this.nextAttackAt && this.drones.length) {
+      const drone = this.drones[Math.floor(this.random() * this.drones.length)];
+      this.charging = { droneId: drone.id, firesAt: now + DRILL.chargeMs };
+      events.push({ t: 'charge', drone });
+    }
+    return events;
   }
 
   /** Each live drone with where it is now: [{ drone, yaw, pitch }]. */
@@ -87,9 +134,12 @@ export class Drill {
     return best;
   }
 
-  /** A shot: `{ drone, damage, killed }` on a hit, null on a miss or after time is up. */
+  /**
+   * A shot: `{ drone, damage, killed, stopped }` on a hit (`stopped`: the drone was charging and
+   * its shot is cancelled), null on a miss, while down, or after time is up.
+   */
   shoot(view, radius, now) {
-    if (!this.running(now)) return null;
+    if (!this.running(now) || this.isDown(now)) return null;
     this.shots++;
     const d = this.aimed(view, radius, now);
     if (!d) return null;
@@ -101,7 +151,18 @@ export class Drill {
       this.drones = this.drones.filter((x) => x !== d);
       this.due.push(now + DRILL.replaceMs);
     }
-    return { drone: d, damage: DRILL.damage, killed };
+    // Destroying a charging drone stops its shot.
+    const stopped = killed && this.charging?.droneId === d.id;
+    if (stopped) {
+      this.charging = null;
+      this.nextAttackAt = now + this.#gap();
+    }
+    return { drone: d, damage: DRILL.damage, killed, stopped };
+  }
+
+  #gap() {
+    const [lo, hi] = DRILL.attackGapMs;
+    return lo + this.random() * (hi - lo);
   }
 
   #where(d, now) {

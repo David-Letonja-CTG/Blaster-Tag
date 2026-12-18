@@ -33,8 +33,27 @@ Firing SHALL use the match's blaster, charges, reload and feedback. A shot SHALL
 - **WHEN** a player fires with no drone in the crosshair
 - **THEN** a charge is used and nothing is hit
 
+### Requirement: Drones fire back
+The player SHALL have a player's health during practice. From 3 s into the round, one drone at a time SHALL charge up for 1.2 s, visibly and with a warning sound, and then fire.
+- **A shot that lands:** the player SHALL lose the same health as from a player's hit, with the same red flash and vibration. An arc at the screen's edge SHALL point toward that drone.
+- **Destroying the drone while it charges** SHALL cancel its shot.
+- **At 0 health,** the player SHALL be down for 3 s, unable to fire, with a countdown. They SHALL then come back at full health while the round's clock keeps running.
+- **Attacks** SHALL come 3.5–6 s apart, and none SHALL start while the player is down.
+
+#### Scenario: A drone fires
+- **WHEN** a drone finishes charging
+- **THEN** the player's health drops by 25, the screen flashes red, and the arc points toward that drone
+
+#### Scenario: Stopped in time
+- **WHEN** the player destroys a drone while it charges
+- **THEN** its shot never comes
+
+#### Scenario: Downed
+- **WHEN** a drone's shot takes the player's last 25 health
+- **THEN** the player is down for 3 s, cannot fire, and then comes back at 100
+
 ### Requirement: Results
-When the 60 seconds are up, the round SHALL end, and later shots SHALL count for nothing. The results SHALL show the drones destroyed, the accuracy (hits out of shots) and the phone's best score, marking a new best. They SHALL offer Again (a new round) and Back (the start screen). The best score SHALL be kept on the phone.
+When the 60 seconds are up, the round SHALL end, and later shots SHALL count for nothing. The results SHALL show the drones destroyed, the accuracy (hits out of shots), the times downed and the phone's best score, marking a new best. They SHALL offer Again (a new round) and Back (the start screen). The best score SHALL be kept on the phone.
 
 #### Scenario: Time up
 - **WHEN** a round ends with 7 drones destroyed and 28 hits from 35 shots

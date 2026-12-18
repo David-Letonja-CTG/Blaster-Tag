@@ -68,6 +68,11 @@ export const sfx = {
     tone({ type: 'sawtooth', from: 180, to: 50, dur: 0.3, gain: 0.25 });
     noise(0.2, 0.2);
   },
+  /** A drone charging its shot: a rising whine (spec: practice / drones fire back). */
+  charge() {
+    tone({ type: 'sawtooth', from: 220, to: 1100, dur: 1.15, gain: 0.07 });
+    tone({ type: 'square', from: 110, to: 550, dur: 1.15, gain: 0.04 });
+  },
   respawn() {
     tone({ type: 'triangle', from: 300, to: 1200, dur: 0.4, gain: 0.15 });
   },

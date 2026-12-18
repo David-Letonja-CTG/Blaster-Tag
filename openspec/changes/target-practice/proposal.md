@@ -12,11 +12,18 @@ Until now, every round needs at least two phones.
 - A drone takes as many hits as a player. You use the same blaster, charges and reload as in a
   match, and you get the same hit markers and multi-kill callouts.
 - At the end you see how many drones you destroyed, your accuracy, and your best score.
+- *Added 2026-12-18, at the owner's request ("maybe drones could hit me also?"):* the drones
+  fire back.
+  - Every few seconds one drone charges up for 1.2 s, with a glowing eye and a warning tone.
+    Destroy it in time and its shot never comes.
+  - Otherwise you take a player's damage, with the red flash, the vibration, and the damage arc
+    pointing at the drone.
+  - At 0 health you are down for 3 s, then back at full health.
 
 ## What Changes
 
-- A new `practice` capability: the round, the drones, aiming at them, the results, and the best
-  score.
+- A new `practice` capability: the round, the drones, aiming at them, the drones firing back,
+  the results, and the best score.
 - **Without motion sensors** (a laptop, or a refused iPhone permission), the drones float in front
   of you on the screen instead.
 - The start screen gets a Target practice button. It needs no shirt colour and no Wi-Fi.
@@ -30,7 +37,7 @@ Until now, every round needs at least two phones.
 
 ## Non-goals
 
-- Drones that shoot back, difficulty levels, or online scores.
+- Difficulty levels, dodging shots, or online scores.
 - Practising against real shirts. This round is about aiming, firing rhythm and reloading.
 
 ## Impact
