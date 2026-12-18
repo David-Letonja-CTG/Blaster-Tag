@@ -35,6 +35,7 @@ body {
 }
 .menu {
   overflow-y: auto;
+  overflow-x: hidden;
   padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
@@ -141,10 +142,13 @@ input:focus {
 
 .swatches {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* minmax(0, …): Safari kept the landscape tile size after turning back upright (the tiles'
+     aspect-ratio fed their minimum width), so four tiles overflowed the screen. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 .swatch {
+  min-width: 0;
   aspect-ratio: 1.6;
   border-radius: 12px;
   border: 3px solid transparent;
