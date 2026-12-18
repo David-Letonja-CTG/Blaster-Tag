@@ -44,8 +44,14 @@ phones, no Wi-Fi.
   - Without sensors (a laptop, or motion access refused on iPhone), they float in front of you.
 - **Shooting them:** a drone takes four hits, like a player. The blaster, charges, reload, markers
   and multi-kill callouts are the same as in a match. A destroyed drone is replaced after 0.6 s.
+- **They fire back:**
+  - From 3 s in, every few seconds one drone charges for 1.2 s: its eye swells, a ring closes in,
+    and a whine rises. Destroy it in time and its shot never comes.
+  - Otherwise you take 25, with the red flash and an arc pointing at it.
+  - At 0 you're down for 3 s, then back at 100. The clock keeps running.
 - **Ending a round:**
-  - **Time up:** the results show drones destroyed, accuracy, and your best score on this phone.
+  - **Time up:** the results show drones destroyed, accuracy, times downed, and your best score on
+    this phone.
   - **✕** quits at any time, with no results.
 
 ## When the host leaves

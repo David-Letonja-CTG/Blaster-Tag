@@ -500,6 +500,7 @@ function renderPlay() {
       }),
   );
   $('dead').hidden = m.hp > 0;
+  $('deadTitle').textContent = 'ELIMINATED';
   $('play').classList.toggle('down', m.hp <= 0);
   $('lowhp').classList.toggle('on', m.hp > 0 && hp <= 0.25);
   if (m.hp <= 0) {
@@ -538,7 +539,7 @@ function fire() {
   const practicing = ui === 'practice';
   const now = performance.now();
   if (practicing) {
-    if (!drill?.running(now)) return;
+    if (!drill?.running(now) || drill.isDown(now)) return;
   } else {
     const m = me();
     if (!m || m.hp <= 0 || state.phase !== 'playing') return;
@@ -654,7 +655,11 @@ function damageNumber(damage, killed) {
 function showArc(shooterHeading) {
   const mine = currentHeading();
   if (shooterHeading == null || mine === null) return;
-  const angle = shooterDirection(shooterHeading, mine);
+  showArcAt(shooterDirection(shooterHeading, mine));
+}
+
+/** The red arc at `angle` degrees: 0 at the top, clockwise. */
+function showArcAt(angle) {
   const arc = $('arc');
   arc.dataset.angle = String(Math.round(angle));
   arc.style.transform = `rotate(${angle}deg)`;
@@ -841,6 +846,7 @@ function endPractice() {
     hits: drill.hits,
     shots: drill.shots,
     accuracy: drill.accuracy,
+    downs: drill.downs,
     best: Math.max(best, drill.score),
     newBest,
   };
@@ -851,9 +857,7 @@ function endPractice() {
 }
 
 function renderPractice() {
-  $('play').classList.remove('down');
-  $('lowhp').classList.remove('on');
-  $('dead').hidden = true;
+  renderPracticeHealth();
   $('camErr').hidden = true;
   $('droneArrow').hidden = true;
   renderAmmo();
@@ -866,7 +870,49 @@ function renderDrill() {
   $('drillNew').hidden = !r.newBest;
   $('drillAcc').textContent = `${Math.round(r.accuracy * 100)}%`;
   $('drillHits').textContent = `${r.hits} / ${r.shots}`;
+  $('drillDowns').textContent = String(r.downs);
   $('drillBest').textContent = String(r.best);
+}
+
+/** What the drones did this frame (spec: practice / drones fire back). */
+function droneEvent(ev, view) {
+  if (ev.t === 'charge') {
+    droneEl(ev.drone.id).classList.add('charging');
+    sfx.charge();
+  } else if (ev.t === 'shot') {
+    droneEls.get(ev.drone.id)?.classList.remove('charging');
+    sfx.hurt();
+    navigator.vibrate?.(ev.downed ? [120, 60, 300] : 150);
+    restart($('hurt'), 'go');
+    // The arc points to the drone as it sits around the player: no compass needed.
+    const at = drill.dronesAt(performance.now()).find((p) => p.drone.id === ev.drone.id);
+    if (at) showArcAt(Math.atan2(wrap180(at.yaw - view.yaw), at.pitch - view.pitch) * (180 / Math.PI));
+    if (!ev.downed) toast('Hit by a drone');
+  } else if (ev.t === 'up') {
+    sfx.respawn();
+    refill();
+  }
+  renderPracticeHealth();
+}
+
+/** The player's health and the DOWNED overlay during practice. */
+function renderPracticeHealth() {
+  if (!drill) return;
+  const now = performance.now();
+  const hp = drill.hp / DRILL.playerHp;
+  $('hpFill').style.width = `${hp * 100}%`;
+  $('hpFill').classList.toggle('low', hp <= 0.25);
+  $('hpBar').style.setProperty('--segs', String(Math.round(DRILL.playerHp / DRILL.damage)));
+  $('hpNum').textContent = String(drill.hp);
+  $('hpNum').classList.toggle('low', hp <= 0.25);
+  const down = drill.isDown(now);
+  $('play').classList.toggle('down', down);
+  $('lowhp').classList.toggle('on', !down && hp <= 0.25);
+  $('dead').hidden = !down;
+  if (down) {
+    $('deadTitle').textContent = 'DOWNED';
+    $('deadBy').replaceChildren(text('by a drone'));
+  }
 }
 
 /** Where the camera looks: the sensors with them, straight ahead without. */
@@ -923,12 +969,18 @@ function practiceFrame() {
     endPractice();
     return;
   }
-  drill.tick(now);
+  const events = drill.tick(now);
   const view = practiceView();
   const degPerPx = VIEW_FOV / innerHeight;
   const ch = $('crosshair').getBoundingClientRect();
   const cx = ch.left + ch.width / 2;
   const cy = ch.top + ch.height / 2;
+  for (const ev of events) droneEvent(ev, view);
+  if (drill.isDown(now)) {
+    const left = drill.downUntil - now;
+    $('deadCount').textContent = String(Math.ceil(left / 1000));
+    $('deadRing').style.setProperty('--p', String(left / DRILL.downMs));
+  }
 
   // Drones, placed by the view; the destroyed ones burst and go.
   const live = new Set();
@@ -1104,6 +1156,10 @@ if (DEBUG) {
     },
     setView: (v) => (testView = v),
     finishPractice: () => drill?.finish(performance.now()),
+    // Makes the first drone fire on the next frame, as if it had charged.
+    droneFires: () => {
+      drill.charging = { droneId: drill.drones[0].id, firesAt: performance.now() };
+    },
     CONNECT_MS,
   };
 }

@@ -152,7 +152,7 @@
       <button id="quitBtn" class="quitBtn" hidden aria-label="Quit practice">✕</button>
       <div class="tapHint" id="tapHint">Tap anywhere to fire</div>
       <div id="dead" class="dead" hidden>
-        <div class="deadTitle">ELIMINATED</div>
+        <div id="deadTitle" class="deadTitle">ELIMINATED</div>
         <div id="deadBy" class="deadBy"></div>
         <div id="deadRing" class="deadRing"><div id="deadCount" class="deadCount"></div></div>
         <div class="deadSub">Respawning</div>
@@ -180,6 +180,7 @@
       <ul class="plist">
         <li><span class="grow">Accuracy</span><span id="drillAcc" class="num"></span></li>
         <li><span class="grow">Hits / shots</span><span id="drillHits" class="num"></span></li>
+        <li><span class="grow">Times downed</span><span id="drillDowns" class="num"></span></li>
         <li><span class="grow">Best</span><span id="drillBest" class="num"></span></li>
       </ul>
       <button id="drillAgain" class="btn primary">Again</button>

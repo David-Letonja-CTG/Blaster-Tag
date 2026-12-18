@@ -9,6 +9,11 @@
 - [x] 2.2 Results screen with accuracy, best score and new best; Again and Back
 - [x] 2.3 Service worker lists `practice.js`
 
+## 2b. Drones fire back
+
+- [x] 2b.1 `Drill`: player health, attacks (grace, gap, charge, shot, cancel), down and back; events from `tick`; unit tests
+- [x] 2b.2 Screen: charging glow and tone, hurt flash and arc toward the drone, health bar, DOWNED overlay; times downed in the results
+
 ## 3. Validation
 
 - [x] 3.1 E2E: one phone practises, destroys a drone, finishes and sees the results

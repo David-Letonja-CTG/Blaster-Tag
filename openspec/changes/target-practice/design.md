@@ -53,6 +53,25 @@ is fine for practice.
 | Lock-on | the same test, every frame, shown as the crosshair lock and the tag "DRONE" with its health |
 | Score | drones destroyed. Accuracy = hits ÷ shots. |
 
+## Drones fire back
+
+| | |
+|---|---|
+| First shot | not before 3 s into the round |
+| Between attacks | 3.5–6 s at random, counted from the last shot. While the player is down, no attack starts; the next one comes a full gap after they are back. |
+| Charge | one drone at a time. It charges for 1.2 s (`charging` on its picture: the eye swells and glows, with a rising tone). If it is destroyed while charging, the shot is cancelled. |
+| Shot | the player takes `RULES.damage` (25) from `RULES.maxHp` (100), as from a player |
+| Down | at 0 health, down for 3 s: no firing, the "DOWNED" overlay with a countdown ring, then full health |
+| Results | also "Times downed" |
+
+`Drill.tick(now)` returns events, `{ t: 'charge', drone }` and `{ t: 'shot', drone, damage, hp,
+downed }`, and `app.js` plays them:
+- the warning tone and the glow;
+- the hurt flash and sound, and the vibration;
+- the arc, pointing in the drone's direction on the screen from the crosshair. That needs no
+  compass, because the drone's place on screen is known;
+- the down overlay.
+
 When time is up, the results screen shows the score, the accuracy and the best score, a
 **new best** mark when the best was beaten, and the **Again** and **Back** buttons. **Quit** (✕)
 ends the round at any time without results.
@@ -72,8 +91,15 @@ by the angle on the screen from the centre to it.
   - four hits destroy a drone, which counts and is replaced after the gap;
   - no shots count after time is up;
   - accuracy.
+- **Unit (firing back):**
+  - no charge before 3 s;
+  - a charge, then a shot 1.2 s later that takes 25;
+  - destroying the charging drone cancels its shot;
+  - four shots down the player for 3 s (no firing), then they are back at full health and
+    counted once.
 - **Unit (view):** yaw and pitch for an upright phone, tilted up and tilted down.
 - **E2E (one phone, no sensors):**
   - start practice; drones show;
   - point the view at a drone through the debug hook, and four shots destroy it;
-  - finish the round through the hook; the results show 1 drone and 100% accuracy.
+  - finish the round through the hook; the results show 1 drone and 100% accuracy;
+  - a drone's shot, forced through the hook, lowers the health bar and shows the arc.

@@ -81,3 +81,66 @@ test('after time is up nothing counts', () => {
   d.finish(0);
   assert.equal(d.timeLeft(500), 0);
 });
+
+/** Runs the round's clock from `from` to `to` in 50 ms steps, collecting events. */
+function run(d, from, to) {
+  const events = [];
+  for (let t = from; t <= to; t += 50) events.push(...d.tick(t).map((e) => ({ ...e, at: t })));
+  return events;
+}
+
+test('drones fire back: not before 3 s, a 1.2 s charge, then a player-sized hit', () => {
+  const d = new Drill({ now: 0, wide: false, random: seeded(4) });
+  assert.equal(run(d, 0, DRILL.graceMs - 50).length, 0, 'grace');
+  const events = run(d, DRILL.graceMs, DRILL.graceMs + DRILL.chargeMs + 50);
+  const charge = events.find((e) => e.t === 'charge');
+  const shot = events.find((e) => e.t === 'shot');
+  assert.ok(charge, 'a charge');
+  assert.equal(shot.at - charge.at, DRILL.chargeMs);
+  assert.equal(shot.drone.id, charge.drone.id);
+  assert.equal(shot.damage, DRILL.damage);
+  assert.equal(d.hp, DRILL.playerHp - DRILL.damage);
+  const next = run(d, shot.at + 50, shot.at + DRILL.attackGapMs[0] - 50);
+  assert.equal(next.filter((e) => e.t === 'charge').length, 0, 'a gap before the next');
+});
+
+test('destroying the charging drone stops its shot', () => {
+  const d = new Drill({ now: 0, wide: false, random: seeded(5) });
+  const charge = run(d, 0, DRILL.graceMs + 100).find((e) => e.t === 'charge');
+  const id = charge.drone.id;
+  let hit;
+  for (let i = 0; i < 4; i++) {
+    const at = d.dronesAt(charge.at + i * 50).find((p) => p.drone.id === id);
+    hit = d.shoot(at, 5, charge.at + i * 50);
+  }
+  assert.equal(hit.killed, true);
+  assert.equal(hit.stopped, true);
+  const later = run(d, charge.at + 250, charge.at + DRILL.chargeMs + 200);
+  assert.equal(later.filter((e) => e.t === 'shot').length, 0, 'no shot');
+  assert.equal(d.hp, DRILL.playerHp);
+});
+
+test('four drone shots down the player for 3 s, then they are back at full health', () => {
+  const d = new Drill({ now: 0, wide: false, random: seeded(6) });
+  const events = [];
+  let t = 0;
+  for (; t <= 40000 && !events.some((e) => e.downed); t += 50)
+    events.push(...d.tick(t).map((e) => ({ ...e, at: t })));
+  const shots = events.filter((e) => e.t === 'shot');
+  const downed = shots.find((e) => e.downed);
+  assert.ok(downed, 'downed within 40 s');
+  assert.equal(shots.indexOf(downed), 3, 'on the fourth shot');
+  assert.equal(downed.hp, 0);
+  assert.equal(d.downs, 1);
+  assert.equal(d.isDown(t), true);
+  assert.equal(d.shoot(d.dronesAt(t)[0], 5, t), null, 'no firing while down');
+  const after = run(d, t, t + 15000);
+  const up = after.find((e) => e.t === 'up');
+  assert.equal(up.at, downed.at + DRILL.downMs);
+  assert.equal(d.isDown(up.at), false);
+  assert.ok(
+    after.every((e) => e.t !== 'charge' || e.at >= up.at + DRILL.attackGapMs[0]),
+    'no attack while down, and a gap after getting up',
+  );
+  assert.ok(after.some((e) => e.t === 'charge'), 'attacks resume');
+});
