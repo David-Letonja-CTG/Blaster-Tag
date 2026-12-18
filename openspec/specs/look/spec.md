@@ -1,7 +1,7 @@
 # look Specification
 
 ## Purpose
-TBD - created by archiving change sharper-look. Update Purpose after archive.
+How the menus and the match screen look: a toy sci-fi style (neon grid, cut corners, a visor over the camera) that stays smooth over live video and calm when the phone asks for reduced motion.
 
 ## Requirements
 
