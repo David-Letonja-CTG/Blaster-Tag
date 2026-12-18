@@ -1755,3 +1755,205 @@ input:focus {
 .btn.scanUse {
   position: absolute;
 }
+
+/* ==== target practice (spec: practice) ==== */
+.practiceBtn small {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-left: 6px;
+}
+#play.practice .hpWrap {
+  display: none;
+}
+.goal.hurry {
+  color: var(--hot);
+  text-shadow:
+    0 0 8px #000,
+    0 0 10px #ff3b6b;
+}
+.quitBtn {
+  position: absolute;
+  z-index: 4;
+  top: max(54px, calc(env(safe-area-inset-top) + 44px));
+  left: 16px;
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: #05070dc0;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 900;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.drones {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+/* A code-drawn drone: a glowing body with a red eye, between two rotors. */
+.drone {
+  --hp: 1;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+.drone .body {
+  position: absolute;
+  left: -6.5vmin;
+  top: -4vmin;
+  width: 13vmin;
+  height: 8vmin;
+  border-radius: 45% 45% 40% 40%;
+  background:
+    radial-gradient(circle at 50% 30%, #ffffff55, transparent 45%),
+    linear-gradient(#3a4260, #141a2c);
+  border: 2px solid #ff5470;
+  box-shadow:
+    0 0 14px #ff547099,
+    inset 0 -6px 10px #0008;
+  animation: hover 1.6s ease-in-out infinite;
+}
+.drone .eye {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3.6vmin;
+  height: 3.6vmin;
+  margin: -1.8vmin;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 18%, #ff5470 30%, #a0102a 70%);
+  box-shadow: 0 0 12px #ff5470;
+  /* the eye dims as the drone is damaged */
+  opacity: calc(0.35 + var(--hp) * 0.65);
+}
+.drone .rotor {
+  position: absolute;
+  top: -5.5vmin;
+  width: 9vmin;
+  height: 1.6vmin;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, #9fe9ffcc, transparent);
+  animation: rotor 0.12s linear infinite alternate;
+}
+.drone .rotor.l {
+  left: -11vmin;
+}
+.drone .rotor.r {
+  left: 2vmin;
+}
+.drone .rotor::after {
+  /* the arm down to the body */
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0.8vmin;
+  width: 2px;
+  height: 2.4vmin;
+  background: #8a93b0;
+}
+@keyframes hover {
+  50% {
+    transform: translateY(-1vmin);
+  }
+}
+@keyframes rotor {
+  to {
+    transform: scaleX(0.55);
+  }
+}
+.drone.hit .body {
+  animation:
+    hover 1.6s ease-in-out infinite,
+    droneHit 0.15s ease-out;
+}
+@keyframes droneHit {
+  0% {
+    background: #fff;
+    border-color: #fff;
+  }
+}
+.drone.boom .body,
+.drone.boom .rotor {
+  animation: none;
+  opacity: 0;
+}
+.drone.boom::after {
+  content: '';
+  position: absolute;
+  left: -12vmin;
+  top: -12vmin;
+  width: 24vmin;
+  height: 24vmin;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 10%, #ffd34a 22%, #ff5470 45%, transparent 70%);
+  animation: boom 0.45s ease-out forwards;
+}
+@keyframes boom {
+  0% {
+    transform: scale(0.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+/* Points toward the nearest drone when none is on screen. */
+.droneArrow {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+  background: #ff5470;
+  clip-path: polygon(50% 0, 100% 75%, 50% 55%, 0 75%);
+  filter: drop-shadow(0 0 8px #ff5470);
+}
+
+/* practice results */
+.drillScore {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 0 6px;
+}
+.drillScore b {
+  font-size: 84px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  color: var(--neon);
+  text-shadow: 0 0 24px #35f0ff88;
+  font-variant-numeric: tabular-nums;
+}
+.drillScore span {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.drillNew {
+  margin-top: 6px;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #ffd34a;
+  text-shadow: 0 0 12px #ffd34a99;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drone .body,
+  .drone .rotor {
+    animation: none;
+  }
+}

@@ -53,6 +53,8 @@ Pushing to `main` runs the tests and publishes to GitHub Pages.
 - Specs and changes: `openspec/`
 - Guide for coding agents: [CLAUDE.md](CLAUDE.md)
 
+No one to play with? **Target practice** on the start screen is a round alone against drones.
+
 ## Credits
 
 The blaster is from [Kenney](https://www.kenney.nl)'s *Blaster Kit* (CC0).

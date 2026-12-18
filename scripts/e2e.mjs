@@ -135,6 +135,43 @@ try {
   await bor.page.click('#qrCancel', { timeout: 3000 });
   check(await bor.page.isVisible('#join'), 'Cancel leaves the QR scan');
 
+  step('Bor practises alone (no motion sensors: the drones float on screen)');
+  await bor.page.click('#practiceBtn');
+  await bor.page.waitForSelector('#play:not([hidden]) .drone', { state: 'attached' });
+  check((await bor.page.$$('.drone')).length === 3, 'three drones');
+  const droneId = await bt(bor, () => window.__bt.drill.drones[0].id);
+  const aimAtDrone = () =>
+    bt(
+      bor,
+      (id) => {
+        const at = window.__bt.drill.dronesAt(performance.now()).find((p) => p.drone.id === id);
+        window.__bt.setView({ yaw: at.yaw, pitch: at.pitch });
+      },
+      droneId,
+    );
+  for (let i = 1; i <= 4; i++) {
+    await aimAtDrone();
+    await bor.page.waitForSelector('#crosshair.locked');
+    if (i === 3) await shot(bor, 'practice.png');
+    await bor.page.mouse.click(195, 420);
+    await bor.page.waitForTimeout(320);
+  }
+  check((await bt(bor, () => window.__bt.drill.score)) === 1, 'four hits destroy a drone');
+  await bt(bor, () => window.__bt.setView({ yaw: 120, pitch: 0 })); // facing away from them all
+  await bor.page.waitForSelector('#droneArrow:not([hidden])');
+  const arrow = await bor.page.locator('#droneArrow').boundingBox();
+  check(arrow.x + arrow.width / 2 < 195, 'the edge arrow points back to the left, toward the drones');
+  await shot(bor, 'practice-arrow.png');
+  await bt(bor, () => window.__bt.finishPractice());
+  await bor.page.waitForSelector('#drill:not([hidden])');
+  check((await bor.page.textContent('#drillScore')) === '1', 'the results show 1 drone');
+  check((await bor.page.textContent('#drillAcc')) === '100%', 'and 100% accuracy');
+  check(await bor.page.isVisible('#drillNew'), 'a new best');
+  await shot(bor, 'practice-results.png');
+  await bt(bor, () => window.__bt.setView(null));
+  await bor.page.click('#drillBack');
+  check(await bor.page.isVisible('#join'), 'Back returns to the start screen');
+
   step('Ana hosts; Bor and Cid join by codes');
   await ana.page.click('#hostBtn');
   await ana.page.waitForSelector('#lobby:not([hidden])');

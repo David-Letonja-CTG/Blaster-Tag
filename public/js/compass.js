@@ -23,6 +23,16 @@ export function cameraHeading(alpha, beta, gamma) {
 }
 
 /**
+ * How far up the rear camera looks, in degrees: 0 for a phone held upright, positive when its top
+ * tilts back (spec: practice). The camera's direction has z = −cos(beta)·cos(gamma).
+ */
+export function cameraPitch(beta, gamma) {
+  const rad = Math.PI / 180;
+  const z = -Math.cos(beta * rad) * Math.cos(gamma * rad);
+  return (Math.asin(Math.max(-1, Math.min(1, z))) * 180) / Math.PI;
+}
+
+/**
  * Where the shooter is, seen from the hit player: degrees in (−180, 180], 0 = straight ahead,
  * 90 = right, ±180 = behind. The shooter faced the target, so the target looks back along
  * the shooter's heading.
@@ -43,6 +53,29 @@ let vx = 0;
 let vy = 0;
 let lastAt = 0;
 let started = false;
+
+// The view for target practice: relative turn and tilt from the gyroscope, no north needed.
+let view = null; // { yaw, pitch }, smoothed
+let viewAt = 0;
+
+/** Where the camera looks for practice, { yaw, pitch } in degrees, or null without sensors. */
+export function currentView() {
+  return view && performance.now() - viewAt < 1000 ? view : null;
+}
+
+function feedView(alpha, beta, gamma) {
+  if (![alpha, beta, gamma].every(Number.isFinite)) return;
+  const yaw = cameraHeading(alpha, beta, gamma);
+  const pitch = cameraPitch(beta, gamma);
+  if (!view) view = { yaw, pitch };
+  else {
+    // Light smoothing; the yaw step goes the short way round.
+    let d = yaw - view.yaw;
+    d -= 360 * Math.round(d / 360);
+    view = { yaw: wrap360(view.yaw + d * 0.5), pitch: view.pitch + (pitch - view.pitch) * 0.5 };
+  }
+  viewAt = performance.now();
+}
 
 /** The current camera heading, or null when there is no fresh compass reading. */
 export function currentHeading() {
@@ -89,5 +122,7 @@ export async function startCompass() {
   });
   window.addEventListener('deviceorientation', (e) => {
     if (typeof e.webkitCompassHeading === 'number') feed(e.webkitCompassHeading);
+    // Relative angles (gyroscope): smooth, for practice drones.
+    if (!e.absolute) feedView(e.alpha, e.beta, e.gamma);
   });
 }

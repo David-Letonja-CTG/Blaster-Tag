@@ -30,7 +30,8 @@ one Wi-Fi link directly with WebRTC data channels, and one of them hosts the mat
 | `public/js/net/room.js` | Hosting, joining, the all-to-all links, heartbeats, host takeover |
 | `public/js/qr.js` | Drawing a QR code, and scanning QR codes from the camera |
 | `public/js/sound.js` | Synthesized sounds (D6) |
-| `public/js/compass.js` | The camera's compass heading, and the direction toward a shooter |
+| `public/js/compass.js` | The camera's compass heading, the direction toward a shooter, and the practice view (turn and tilt from the gyroscope) |
+| `public/js/practice.js` | Target practice rules: `Drill` (drones, sway, aim, hits, timer, score); pure |
 | `public/img/blaster.png`, `blaster.json` | The on-screen blaster and its muzzle position, rendered by `art/render_blaster.py` |
 | `art/` | Blender render script, and the source model with its licence (`art/source/`) |
 | `public/sw.js`, `manifest.webmanifest`, `icons/` | Installable and offline |
@@ -98,6 +99,17 @@ host passes it on with the hit event, and no rule uses it. The hit phone turns
 - **iPhone:** it comes from `webkitCompassHeading`, after a motion permission asked for on the
   Host/Join tap.
 - **Accuracy:** compasses are rough (15–30°), so the arc is 90° wide.
+
+## Target practice
+
+There is no room and no host. `Drill` owns the round, and `app.js` draws it on the match screen.
+- **Drawing:** each drone has a turn and tilt direction. It is placed on screen at
+  `(wrap180(yaw − viewYaw), pitch − viewPitch) / degPerPx` around the crosshair, where
+  `degPerPx = 60° / screen height`.
+- **The view:** it comes from the plain `deviceorientation` event. On Android its `alpha` is the
+  gyroscope's, relative to where the phone started, so it is smooth and needs no north.
+- **Without readings at the start,** the round is placed in front of the screen at a fixed view.
+- **Best score:** kept in `localStorage` (`bt.practiceBest`).
 
 ## The blaster picture
 
