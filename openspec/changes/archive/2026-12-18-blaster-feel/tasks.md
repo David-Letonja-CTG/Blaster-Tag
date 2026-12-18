@@ -20,4 +20,4 @@
 - [x] 4.1 `npm run e2e` checks the blaster, the target tag's health and the arc's direction (headings set through the debug hook)
 - [x] 4.2 `npm test`, `npm run e2e`, `openspec validate blaster-feel --strict`
 - [x] 4.3 Docs: decisions (D6), architecture (art), gameplay; README credit to Kenney
-- [ ] 4.4 Try on real phones (owner): the compass arc indoors and outdoors, the blaster's look over a real camera
+- [x] 4.4 Try on real phones (owner): the compass arc indoors and outdoors, the blaster's look over a real camera (moved to docs/playtest.md, a standing checklist)
