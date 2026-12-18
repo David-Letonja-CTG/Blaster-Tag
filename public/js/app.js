@@ -1071,6 +1071,11 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && room) requestWakeLock();
 });
 
+// After the phone turns, Safari can leave the page shifted, with a strip of nothing at an
+// edge; the game never scrolls the page itself, so put it back.
+addEventListener('orientationchange', () => setTimeout(() => scrollTo(0, 0), 300));
+addEventListener('resize', () => scrollTo(0, 0));
+
 // ---- installable and offline (spec: installable-app) ----
 if ('serviceWorker' in navigator && !DEBUG) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
