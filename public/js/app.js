@@ -3,6 +3,7 @@ import { sfx, unlockAudio } from './sound.js';
 import { Room, CONNECT_MS } from './net/room.js';
 import { isCode } from './net/signal.js';
 import { drawQr, scanQr } from './qr.js';
+import { RULES } from './game.js';
 import { currentHeading, setHeadingForTest, shooterDirection, startCompass } from './compass.js';
 
 // ---- tuning (each phone's own; the host owns health and scores) ----
@@ -347,7 +348,8 @@ function renderLobby() {
     ...state.players.map((p) => {
       const li = document.createElement('li');
       li.className = (p.id === myId ? 'me ' : '') + (p.connected ? '' : 'off');
-      li.append(dot(p.color), text(p.name, 'grow'));
+      if (p.color) li.style.setProperty('--pc', hsvToCss(p.color));
+      li.append(text(String(p.seat + 1).padStart(2, '0'), 'seat'), dot(p.color), text(p.name, 'grow'));
       if (p.id === state.host) li.append(text('HOST', 'host'));
       if (p.id === myId) li.append(text('you', 'tag'));
       else if (!p.connected) li.append(text('left', 'tag'));
@@ -406,15 +408,24 @@ $('leaveBtn').onclick = () => leaveRoom();
 function renderOver() {
   const w = player(state.winner);
   $('winner').replaceChildren(
-    ...(w ? [dot(w.color, true), text(w.id === myId ? 'You win!' : `${w.name} wins!`)] : []),
+    ...(w
+      ? [crown(), dot(w.color, true), text(w.id === myId ? 'You win!' : `${w.name} wins!`)]
+      : []),
   );
+  if (w) $('winner').style.setProperty('--pc', hsvToCss(w.color));
   $('finalScores').replaceChildren(
     ...[...state.players]
       .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
-      .map((p) => {
+      .map((p, rank) => {
         const li = document.createElement('li');
-        if (p.id === myId) li.className = 'me';
-        li.append(dot(p.color), text(p.name, 'grow'), text(`${p.kills} / ${p.deaths}`, 'num'));
+        li.className = (p.id === myId ? 'me ' : '') + (p.id === state.winner ? 'won' : '');
+        if (p.color) li.style.setProperty('--pc', hsvToCss(p.color));
+        li.append(
+          text(String(rank + 1), 'rank'),
+          dot(p.color),
+          text(p.name, 'grow'),
+          text(`${p.kills} / ${p.deaths}`, 'num'),
+        );
         return li;
       }),
   );
@@ -451,12 +462,22 @@ function renderPlay() {
   const hp = Math.max(0, m.hp / state.maxHp);
   $('hpFill').style.width = `${hp * 100}%`;
   $('hpFill').classList.toggle('low', hp <= 0.25);
+  // One segment per hit the player can take (spec: look / match visor).
+  $('hpBar').style.setProperty('--segs', String(Math.max(1, Math.round(state.maxHp / RULES.damage))));
+  $('hpNum').textContent = String(Math.max(0, m.hp));
+  $('hpNum').classList.toggle('low', hp <= 0.25);
+  $('goal').textContent = `First to ${state.killsToWin}`;
+  const best = Math.max(0, ...state.players.map((p) => p.kills));
   $('scores').replaceChildren(
     ...state.players
       .filter((p) => p.connected || p.kills)
       .map((p) => {
         const c = document.createElement('div');
-        c.className = 'chip' + (p.id === myId ? ' me' : '') + (p.hp <= 0 ? ' down' : '');
+        c.className =
+          'chip' +
+          (p.id === myId ? ' me' : '') +
+          (p.hp <= 0 ? ' down' : '') +
+          (best > 0 && p.kills === best ? ' lead' : '');
         c.append(dot(p.color), text(p.name), text(String(p.kills), 'num'));
         return c;
       }),
@@ -479,11 +500,14 @@ function renderAmmo() {
   [...el.children].forEach((i, n) => i.classList.toggle('used', n >= ammo));
   $('reloadBtn').classList.toggle('busy', reloading);
   $('blaster').classList.toggle('reloading', reloading);
+  $('ammoNum').textContent = reloading ? 'RELOADING' : `${ammo}/${MAG_SIZE}`;
+  $('ammoNum').classList.toggle('empty', !reloading && ammo === 0);
 }
 
 function reload() {
   if (reloading || ammo === MAG_SIZE) return;
   reloading = true;
+  $('reloadBtn').style.setProperty('--reload', `${RELOAD_MS}ms`);
   sfx.reload();
   renderAmmo();
   setTimeout(() => {
@@ -761,6 +785,7 @@ function loop() {
     if (m && m.hp <= 0) {
       const left = Math.max(0, m.respawnIn - (performance.now() - stateAt));
       $('deadCount').textContent = Math.ceil(left / 1000);
+      $('deadRing').style.setProperty('--p', String(left / RULES.respawnMs));
     }
   } else if (!$('scan').hidden && frame % 6 === 0) {
     scanned = readScan();
@@ -777,6 +802,11 @@ function dot(color, big) {
   i.className = 'dot' + (big ? ' big' : '');
   if (color) i.style.background = hsvToCss(color);
   return i;
+}
+function crown() {
+  const c = document.createElement('i');
+  c.className = 'crown';
+  return c;
 }
 function text(s, cls) {
   const span = document.createElement('span');

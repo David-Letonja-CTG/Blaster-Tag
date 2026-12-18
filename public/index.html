@@ -17,11 +17,19 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <!-- the menus' moving neon grid (spec: look / menu style) -->
+    <div class="bgfx" aria-hidden="true">
+      <div class="sky"></div>
+      <div class="horizon"></div>
+      <div class="floor"><div class="gridlines"></div></div>
+      <div class="scan"></div>
+    </div>
     <div id="notice" class="notice"></div>
 
     <!-- Join: name and shirt colour -->
     <section id="join" class="screen menu" hidden>
       <h1 class="logo">BLASTER<span>TAG</span></h1>
+      <p class="kicker">Camera laser tag · same Wi-Fi</p>
       <p class="sub">Wear a bright, single-colour T-shirt. The others aim at it.</p>
       <label class="field">
         <span>Your name</span>
@@ -108,9 +116,18 @@
       <div id="beam" class="beam"></div>
       <img id="blaster" class="blaster" src="img/blaster.png" alt="" draggable="false" />
       <div id="muzzle" class="muzzle"></div>
-      <div id="scores" class="scores"></div>
-      <div id="crosshair" class="crosshair"><div class="ring"></div><div class="dotc"></div></div>
-      <div id="tag" class="tag">
+      <div class="visor" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="topbar">
+        <div id="goal" class="goal"></div>
+        <div id="scores" class="scores"></div>
+      </div>
+      <div id="crosshair" class="crosshair">
+        <div class="ring"></div>
+        <div class="ticks"></div>
+        <div class="dotc"></div>
+        <i class="br"></i><i class="br"></i><i class="br"></i><i class="br"></i>
+      </div>
+      <div id="tag" class="lockTag">
         <div id="lockName" class="lockName"></div>
         <div class="tagBar"><div id="tagHp" class="tagHp"></div></div>
       </div>
@@ -120,16 +137,21 @@
       <div class="hud">
         <div class="hpWrap">
           <div class="hpLabel">HP</div>
-          <div class="hpBar"><div id="hpFill" class="hpFill"></div></div>
+          <div id="hpBar" class="hpBar"><div id="hpFill" class="hpFill"></div></div>
+          <div id="hpNum" class="hpNum"></div>
         </div>
-        <div id="ammo" class="ammo"></div>
+        <div class="ammoWrap">
+          <div id="ammo" class="ammo"></div>
+          <div id="ammoNum" class="ammoNum"></div>
+        </div>
       </div>
-      <button id="reloadBtn" class="reloadBtn">⟳</button>
+      <button id="reloadBtn" class="reloadBtn"><span>⟳</span></button>
       <div class="tapHint" id="tapHint">Tap anywhere to fire</div>
       <div id="dead" class="dead" hidden>
         <div class="deadTitle">ELIMINATED</div>
         <div id="deadBy" class="deadBy"></div>
-        <div id="deadCount" class="deadCount"></div>
+        <div id="deadRing" class="deadRing"><div id="deadCount" class="deadCount"></div></div>
+        <div class="deadSub">Respawning</div>
       </div>
       <div id="camErr" class="camErr" hidden></div>
     </section>
