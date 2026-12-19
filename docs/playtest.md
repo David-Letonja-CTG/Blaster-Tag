@@ -1,12 +1,15 @@
 # Real-phone checks
 
-What only real phones can show: the camera, the QR codes, the Wi-Fi, the compass and the
-gyroscope. Automated tests and the gameplay videos cover the rest. Tick a check here once it has
+What only real phones can show: the camera, mobile networks, the compass and the gyroscope. Automated tests and the gameplay videos cover the rest. Tick a check here once it has
 been tried, and note what was found.
 
 ## Joining and hosting
 
-- [ ] An Android and an iPhone host and join both ways, by scanning QR codes.
+- [ ] An Android and an iPhone host and join both ways, from the open games list with the code.
+- [ ] A phone on mobile data joins a host on Wi-Fi, from another room.
+- [ ] **Share** opens the phone's share sheet, and the sent link joins the game.
+- [ ] Walking out of Wi-Fi range mid-match: the phone says "reconnecting" and comes back.
+- [ ] The installed app from the old GitHub Pages address moves to the new address.
 - [ ] The host's phone leaves mid-match, and the match goes on under the next host.
 - [ ] Turning a phone sideways and back leaves the start screen's colour tiles fitting the screen.
 

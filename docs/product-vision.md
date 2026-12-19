@@ -31,11 +31,13 @@ seconds. The first to reach the elimination count wins.
 | Step | What | State |
 |---|---|---|
 | 0.1 | Shirt-colour hits, a laptop serves the game over Wi-Fi, free-for-all to N eliminations | done |
-| 0.2 | Phone-hosted: one phone hosts and others join by QR code, the host role moves on if the host leaves, installable offline from GitHub Pages | built (`phone-hosted-play`); awaiting a real-phone test |
+| 0.2 | Phone-hosted: one phone hosts and others join by QR code, the host role moves on if the host leaves, installable offline from GitHub Pages | done: played on real phones |
+| 0.3 | Open games: hosted games are listed for everyone; join with a 4-digit code or a shared link, from any network; QR codes gone; the game moves to its own server | built (`online-lobbies`) |
 | later | Teams and team colours, game modes (capture the flag, last one standing), power-ups, person detection on top of colour, more blasters | ideas |
 
 ## Non-goals
 
-- Playing over the internet with players who can't see each other.
+- Playing with strangers, or with players who can't see each other (the list shows games, but a
+  code is still needed to join).
 - Accounts, cloud saves, global leaderboards.
 - Realistic weapons.

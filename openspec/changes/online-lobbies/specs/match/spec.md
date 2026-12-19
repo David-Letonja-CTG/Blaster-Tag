@@ -1,0 +1,31 @@
+## MODIFIED Requirements
+
+### Requirement: Lobby
+The lobby SHALL list every player with their name and colour, marking the player themself, the host, and players who have left. It SHALL show the game's 4-digit code and offer **Share** to every player, so anyone in the game can bring in more (spec: phone-hosting). Other players' lobbies SHALL say who hosts. It SHALL offer the elimination count to win: 3, 5, 10 or 15, with 5 as the default. Any player SHALL be able to start a match, but only with at least two connected players who have colours; until then, the lobby says it is waiting for another player. A match holds at most 8 players.
+
+#### Scenario: Alone
+- **WHEN** only the host is in the lobby
+- **THEN** Start is disabled and the lobby says it is waiting for another player, showing the code to give out
+
+#### Scenario: Start
+- **WHEN** two players are in the lobby and the one who is not hosting starts a match to 3
+- **THEN** both phones show the match screen
+
+#### Scenario: A full game
+- **WHEN** a ninth player tries to join
+- **THEN** they are told the game is full
+
+### Requirement: Players leaving
+A player whose phone disconnects SHALL be shown as having left. In the lobby, they SHALL disappear after 20 s. They SHALL keep their scores if they come back with the same phone, by reconnecting or by joining with the code again. In a running match, they keep their place until the next match. A host leaving SHALL hand the host role on (spec: phone-hosting). **Leave game** SHALL take the player out at once.
+
+#### Scenario: A short drop
+- **WHEN** a player's phone loses its connection for a few seconds in the lobby
+- **THEN** it reconnects by itself and they are listed again as before
+
+#### Scenario: A player drops in the lobby
+- **WHEN** a player's phone loses its connection in the lobby and does not come back
+- **THEN** they are shown as left, and disappear after 20 s
+
+#### Scenario: A player drops in a match
+- **WHEN** a player's phone loses its connection in a match
+- **THEN** they are shown as left and their scores stay on the board

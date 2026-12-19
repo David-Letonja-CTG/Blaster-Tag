@@ -1,0 +1,52 @@
+# Tests every push and pull request (docs/hosting.md): unit tests, the e2e match through a local
+# server, and the server's image, built and smoke-tested. Releases deploy (deploy.yml); merging only
+# runs this.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the image
+        run: docker build -f deploy/Dockerfile --build-arg VERSION=v0.0.0-ci -t local/blaster-tag:ci .
+      - name: Run it
+        run: |
+          docker run -d --name blaster-tag -p 8080:8080 -e ALLOWED_ORIGINS=http://localhost:8080 local/blaster-tag:ci
+          for _ in $(seq 1 30); do
+            curl -fsS -o /dev/null http://localhost:8080/health && exit 0
+            sleep 1
+          done
+          docker logs blaster-tag
+          exit 1
+      - name: Smoke test
+        run: node deploy/smoke-test.mjs http://localhost:8080

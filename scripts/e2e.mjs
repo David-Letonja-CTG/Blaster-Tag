@@ -1,6 +1,7 @@
-// End-to-end match on three "phones" (headless Chromium with fake cameras), no server but the
-// dev file server: Ana hosts, Bor and Cid join by codes, Ana shoots Bor, then Ana's phone dies
-// and the match goes on under Bor (spec: phone-hosting).
+// End-to-end match on three "phones" (headless Chromium with fake cameras) through the game's own
+// server, started here in development mode: Ana hosts, Bor finds her game in the open games list
+// and joins with its code, Cid joins with a shared link, Ana shoots Bor, then Ana's phone dies and
+// the match goes on under Bor (spec: phone-hosting).
 //
 //   npm run e2e            (SHOTS=dir to keep screenshots)
 import fs from 'node:fs';
@@ -43,7 +44,7 @@ function check(ok, msg) {
   console.log(`  ✓ ${msg}`);
 }
 
-async function phone(name, preset, sees) {
+async function phone(name, preset, sees, url = URL) {
   const browser = await chromium.launch({
     args: [
       '--use-fake-ui-for-media-stream',
@@ -59,7 +60,7 @@ async function phone(name, preset, sees) {
   });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`  [${name}] page error: ${e.message}`));
-  await page.goto(URL);
+  await page.goto(url);
   await page.fill('#name', name);
   await page.click(`.swatch:has-text("${preset}")`);
   const id = await page.evaluate(() => window.__bt.myId);
@@ -72,22 +73,12 @@ const bt = (p, fn, arg) => p.page.evaluate(fn, arg);
 const hostOf = (p) => bt(p, () => window.__bt.state?.host);
 const hpOf = (p, id) => bt(p, (id) => window.__bt.state?.players.find((x) => x.id === id)?.hp, id);
 
-async function add(host, joiner) {
-  await host.page.click('#addBtn');
-  await host.page.waitForFunction(() => window.__bt.code());
-  const offer = await bt(host, () => window.__bt.code());
-  await shot(host, 'invite.png');
+/** The joiner taps the host's game in the open games list and types its code. */
+async function joinByList(host, joiner, code) {
+  await joiner.page.locator('#games li', { hasText: `${host.name}'s game` }).click();
+  await joiner.page.fill('#codeInput', code);
   await joiner.page.click('#joinBtn');
-  await joiner.page.waitForSelector('#qrscan:not([hidden])');
-  await bt(joiner, (c) => window.__bt.scanAsJoiner(c), offer);
-  await joiner.page.waitForFunction(() => window.__bt.code());
-  const reply = await bt(joiner, () => window.__bt.code());
-  await shot(joiner, 'reply.png');
-  await host.page.click('#showPrimary'); // Scan reply
-  await host.page.waitForSelector('#qrscan:not([hidden])');
-  await bt(host, (c) => window.__bt.scanAsHost(c), reply);
-  await joiner.page.waitForSelector('#lobby:not([hidden])', { timeout: 20000 });
-  await host.page.waitForSelector('#lobby:not([hidden])');
+  await joiner.page.waitForSelector('#lobby:not([hidden])', { timeout: 10000 });
 }
 
 /** The element is in the bottom fifth of the screen, where a thumb reaches it. */
@@ -104,7 +95,7 @@ async function fire(p, times) {
   }
 }
 
-const server = spawn(process.execPath, ['scripts/dev-server.mjs'], {
+const server = spawn(process.execPath, ['server/index.mjs', '--dev'], {
   cwd: ROOT,
   env: { ...process.env, PORT: String(PORT) },
   stdio: 'ignore',
@@ -129,11 +120,8 @@ try {
     'Use this colour takes the scanned shirt',
   );
   await ana.page.click('.swatch:has-text("Red")');
-  await bor.page.click('#joinBtn');
-  await bor.page.waitForSelector('#qrscan:not([hidden])');
-  check(await atBottom(bor, '#qrCancel'), 'Cancel sits at the bottom of the QR scan');
-  await bor.page.click('#qrCancel', { timeout: 3000 });
-  check(await bor.page.isVisible('#join'), 'Cancel leaves the QR scan');
+  await bor.page.waitForFunction(() => /No games yet/.test(document.getElementById('gamesNote').textContent));
+  check(true, 'with nobody hosting, the open games list says so');
 
   step('Bor practises alone (no motion sensors: the drones float on screen)');
   await bor.page.click('#practiceBtn');
@@ -180,16 +168,37 @@ try {
   await bor.page.click('#drillBack');
   check(await bor.page.isVisible('#join'), 'Back returns to the start screen');
 
-  step('Ana hosts; Bor and Cid join by codes');
+  step('Ana hosts; Bor finds her game and joins with its code');
   await ana.page.click('#hostBtn');
   await ana.page.waitForSelector('#lobby:not([hidden])');
-  await add(ana, bor);
-  await add(ana, cid);
-  check((await bt(ana, () => window.__bt.state.players.length)) === 3, 'the host lists 3 players');
-  await bor.page.waitForFunction((id) => window.__bt.room.links.get(id)?.open, cid.id, {
-    timeout: 15000,
-  });
-  check(true, 'Bor and Cid are linked to each other without scanning');
+  await ana.page.waitForFunction(() => /^\d{4}$/.test(document.getElementById('lobbyCode').textContent));
+  const code = await ana.page.textContent('#lobbyCode');
+  check(true, `Ana's lobby shows the game's code (${code})`);
+  await shot(ana, 'lobby-host.png');
+  await bor.page.waitForSelector("#games li:has-text(\"Ana's game\")", { timeout: 10000 });
+  check(/1 player/.test(await bor.page.textContent('#games li')), "Bor's open games list Ana's game, 1 player");
+  check(!(await bor.page.textContent('#games')).includes(code), 'without its code');
+  await bor.page.locator('#games li', { hasText: "Ana's game" }).click();
+  check(/Ana's game/.test(await bor.page.textContent('#codeLabel')), 'tapping it asks for the code');
+  await shot(bor, 'open-games.png');
+  await bor.page.fill('#codeInput', code === '1234' ? '4321' : '1234');
+  await bor.page.click('#joinBtn');
+  await bor.page.waitForSelector('#joinErr:not([hidden])');
+  check(/No game has that code/.test(await bor.page.textContent('#joinErr')), 'a wrong code is refused');
+  await joinByList(ana, bor, code);
+  check(true, 'the right code puts Bor in the lobby');
+
+  step('Cid opens a shared link');
+  await cid.page.goto(`https://localhost:${PORT}/?debug&join=${code}`);
+  check((await cid.page.inputValue('#codeInput')) === code, 'the link fills in the code');
+  await cid.page.fill('#name', 'Cid');
+  await cid.page.click('.swatch:has-text("Green")');
+  await cid.page.click('#joinBtn');
+  await cid.page.waitForSelector('#lobby:not([hidden])', { timeout: 10000 });
+  await ana.page.waitForFunction(() => window.__bt.state.players.length === 3);
+  check(true, 'the host lists 3 players');
+  await bor.page.waitForFunction(() => window.__bt.state?.players.length === 3);
+  check((await cid.page.textContent('#lobbyCode')) === code, 'every lobby shows the same code');
   await shot(bor, 'lobby.png');
 
   step('a match to 5; Ana, facing east, hits Bor, who faces north');

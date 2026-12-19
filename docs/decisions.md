@@ -37,7 +37,7 @@ match authority keeps health, scores, respawns and the win, and refuses impossib
 shooter or target, a target in spawn protection, or hits faster than the minimum gap. This is
 fair play among friends, not anti-cheat.
 
-## D4 — Played on one local network, phone-hosted (Accepted, 2026-12-17; revised 2026-12-17)
+## D4 — Phone-hosted matches, relayed by the game's server (Accepted, 2026-12-17; revised 2026-12-17, 2026-12-19)
 
 A match is played by phones on the same Wi-Fi. Internet play is not a goal: the players must be
 in sight of each other anyway.
@@ -51,13 +51,32 @@ in sight of each other anyway.
   last state.
 - **Where the app lives:** the app itself is loaded from GitHub Pages and then works offline (D7).
 
-*Alternatives considered:*
+*Revised 2026-12-19 (change `online-lobbies`):* players found the QR codes awkward: the phones had
+to be side by side, and the Wi-Fi often didn't reach the whole house. Now:
+- **Open games:** the start screen lists the games being hosted, with no codes. A game is joined
+  with its 4-digit code, given out by its players or sent as a link (`?join=1234`).
+- **The relay:** every phone keeps one WebSocket to the game's own server (D7), which passes room
+  messages along unread. Phones can be on different Wi-Fi or on mobile data. The server never runs
+  a rule: the host's phone still runs the match (D3), and host takeover works as before, faster,
+  because the server says when a phone has gone.
+- **Internet needed for matches:** a match now needs internet on every phone. Target practice still
+  works offline.
+- **QR codes:** removed, with no fallback; the owner didn't want them.
+
+*Alternatives considered (2026-12-19):*
+- **WebRTC with the server only for signalling:** phones on different networks then need TURN
+  servers, which is a second service to run and pay for. Relaying the small game messages through
+  the server is simpler and works on every network.
+- **Codeless joining from the list:** anyone could walk into a stranger's game. A code keeps a
+  game among friends.
+
+*Alternatives considered (before 2026-12-19):*
 - **A laptop server:** the 0.1 design. Replaced, because it needs a laptop on site.
 - **A signalling server on the internet:** rejected. Play would need internet, and the game would
   depend on a server.
 - **Bluetooth:** not available to web pages on iPhone.
 
-## D7 — Published on GitHub Pages; the repository is public (Accepted, 2026-12-17)
+## D7 — Served from the game's own server; the repository is public (Accepted, 2026-12-17; revised 2026-12-19)
 
 Phones only allow the camera on https pages, so the game needs one real https address. The owner
 chose a public repository with GitHub Pages: it is free and publishes on every push to `main`.
@@ -69,6 +88,16 @@ Pages for private repositories needs a paid plan.
 *Alternatives considered:*
 - **Cloudflare Pages with a private repository:** needs another account.
 - **The owner's own server:** needs work on infrastructure shared with another project.
+
+*Revised 2026-12-19 (change `online-lobbies`):* the rooms need a server (D4), so the game moved to
+it. One container serves the game, the open games and the rooms at one https address, on the
+owner's VM behind the host stack's Caddy (`docs/hosting.md`).
+- **Releases:** publishing a GitHub Release deploys it, after CI passed for its commit. Merging to
+  `main` only runs CI.
+- **The old address:** GitHub Pages gets one last page that forwards to the new address and a
+  service worker that clears the old offline copy.
+- **Development:** `npm run dev` runs the same server over https with a self-signed certificate,
+  serving `public/` directly.
 
 ## D5 — Blasters, not guns (Accepted, 2026-12-17)
 

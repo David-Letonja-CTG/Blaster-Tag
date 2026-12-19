@@ -1,23 +1,22 @@
 {
   "name": "blaster-tag",
-  "version": "0.2.0",
-  "description": "Camera laser tag for phones: shoot shirt colours with blasters, phone-hosted over Wi-Fi",
+  "version": "0.3.0",
+  "description": "Camera laser tag for phones: shoot shirt colours with blasters; open games joined by code",
   "scripts": {
-    "dev": "node scripts/dev-server.mjs",
+    "dev": "node server/index.mjs --dev",
+    "start": "node server/index.mjs",
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.js",
     "e2e": "node scripts/e2e.mjs",
-    "icons": "node scripts/icons.mjs",
-    "postinstall": "node scripts/vendor.mjs"
+    "icons": "node scripts/icons.mjs"
   },
   "type": "module",
-  "dependencies": {
-    "jsqr": "^1.4.0",
-    "qrcode-generator": "^2.0.4"
-  },
   "private": true,
   "devDependencies": {
     "playwright": "^1.64.0",
     "selfsigned": "^5.5.0"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
   }
 }
