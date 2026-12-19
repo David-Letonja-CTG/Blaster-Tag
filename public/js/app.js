@@ -221,7 +221,6 @@ function renderJoin() {
   $('onlineBtn').disabled = !chosenColor;
   $('saveBtn').disabled = !chosenColor || !!clash;
   if (clash) $('chosenText').textContent = `${clash.name} already wears this colour`;
-  $('onlineBtn').textContent = chosenColor ? 'Online play' : 'Online play · pick your shirt first';
 }
 
 // ---- online: host or join ----
