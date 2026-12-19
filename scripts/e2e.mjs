@@ -1,6 +1,9 @@
-// End-to-end match on three "phones" (headless Chromium with fake cameras), no server but the
-// dev file server: Ana hosts, Bor and Cid join by codes, Ana shoots Bor, then Ana's phone dies
-// and the match goes on under Bor (spec: phone-hosting).
+// End-to-end match on four "phones" (headless Chromium with fake cameras) through the game's own
+// server, started here in development mode (spec: phone-hosting, match):
+// - Ana hosts, Bor finds her game in the open games list and joins with its code, Cid joins with a
+//   shared link, and Ana shoots Bor. Dan joins the running match from the list.
+// - Ana's phone dies and the match goes on under Bor; Dan leaves and the last two play on.
+// - Cid leaves too: Bor, alone, sees the countdown, and the match stops back to the lobby.
 //
 //   npm run e2e            (SHOTS=dir to keep screenshots)
 import fs from 'node:fs';
@@ -43,7 +46,7 @@ function check(ok, msg) {
   console.log(`  ✓ ${msg}`);
 }
 
-async function phone(name, preset, sees) {
+async function phone(name, preset, sees, url = URL) {
   const browser = await chromium.launch({
     args: [
       '--use-fake-ui-for-media-stream',
@@ -59,7 +62,7 @@ async function phone(name, preset, sees) {
   });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`  [${name}] page error: ${e.message}`));
-  await page.goto(URL);
+  await page.goto(url);
   await page.fill('#name', name);
   await page.click(`.swatch:has-text("${preset}")`);
   const id = await page.evaluate(() => window.__bt.myId);
@@ -72,22 +75,12 @@ const bt = (p, fn, arg) => p.page.evaluate(fn, arg);
 const hostOf = (p) => bt(p, () => window.__bt.state?.host);
 const hpOf = (p, id) => bt(p, (id) => window.__bt.state?.players.find((x) => x.id === id)?.hp, id);
 
-async function add(host, joiner) {
-  await host.page.click('#addBtn');
-  await host.page.waitForFunction(() => window.__bt.code());
-  const offer = await bt(host, () => window.__bt.code());
-  await shot(host, 'invite.png');
+/** The joiner taps the host's game in the open games list and types its code. */
+async function joinByList(host, joiner, code) {
+  await joiner.page.locator('#games li', { hasText: `${host.name}'s game` }).click();
+  await joiner.page.fill('#codeInput', code);
   await joiner.page.click('#joinBtn');
-  await joiner.page.waitForSelector('#qrscan:not([hidden])');
-  await bt(joiner, (c) => window.__bt.scanAsJoiner(c), offer);
-  await joiner.page.waitForFunction(() => window.__bt.code());
-  const reply = await bt(joiner, () => window.__bt.code());
-  await shot(joiner, 'reply.png');
-  await host.page.click('#showPrimary'); // Scan reply
-  await host.page.waitForSelector('#qrscan:not([hidden])');
-  await bt(host, (c) => window.__bt.scanAsHost(c), reply);
-  await joiner.page.waitForSelector('#lobby:not([hidden])', { timeout: 20000 });
-  await host.page.waitForSelector('#lobby:not([hidden])');
+  await joiner.page.waitForSelector('#lobby:not([hidden])', { timeout: 10000 });
 }
 
 /** The element is in the bottom fifth of the screen, where a thumb reaches it. */
@@ -104,7 +97,7 @@ async function fire(p, times) {
   }
 }
 
-const server = spawn(process.execPath, ['scripts/dev-server.mjs'], {
+const server = spawn(process.execPath, ['server/index.mjs', '--dev'], {
   cwd: ROOT,
   env: { ...process.env, PORT: String(PORT) },
   stdio: 'ignore',
@@ -129,11 +122,6 @@ try {
     'Use this colour takes the scanned shirt',
   );
   await ana.page.click('.swatch:has-text("Red")');
-  await bor.page.click('#joinBtn');
-  await bor.page.waitForSelector('#qrscan:not([hidden])');
-  check(await atBottom(bor, '#qrCancel'), 'Cancel sits at the bottom of the QR scan');
-  await bor.page.click('#qrCancel', { timeout: 3000 });
-  check(await bor.page.isVisible('#join'), 'Cancel leaves the QR scan');
 
   step('Bor practises alone (no motion sensors: the drones float on screen)');
   await bor.page.click('#practiceBtn');
@@ -180,16 +168,54 @@ try {
   await bor.page.click('#drillBack');
   check(await bor.page.isVisible('#join'), 'Back returns to the start screen');
 
-  step('Ana hosts; Bor and Cid join by codes');
+  step('Online play');
+  await bor.page.click('#onlineBtn');
+  await bor.page.waitForSelector('#online:not([hidden])');
+  await bor.page.waitForFunction(() => /No games yet/.test(document.getElementById('gamesNote').textContent));
+  check(true, 'with nobody hosting, the open games list says so');
+  await bor.page.click('#onlineBack');
+  check(await bor.page.isVisible('#join'), 'Back returns to the start screen');
+  await bor.page.click('#onlineBtn');
+
+  step('Ana hosts; Bor finds her game and joins with its code');
+  await ana.page.click('#onlineBtn');
   await ana.page.click('#hostBtn');
   await ana.page.waitForSelector('#lobby:not([hidden])');
-  await add(ana, bor);
-  await add(ana, cid);
-  check((await bt(ana, () => window.__bt.state.players.length)) === 3, 'the host lists 3 players');
-  await bor.page.waitForFunction((id) => window.__bt.room.links.get(id)?.open, cid.id, {
-    timeout: 15000,
-  });
-  check(true, 'Bor and Cid are linked to each other without scanning');
+  await ana.page.waitForFunction(() => /^\d{4}$/.test(document.getElementById('lobbyCode').textContent));
+  const code = await ana.page.textContent('#lobbyCode');
+  check(true, `Ana's lobby shows the game's code (${code})`);
+  await shot(ana, 'lobby-host.png');
+  await bor.page.waitForSelector("#games li:has-text(\"Ana's game\")", { timeout: 10000 });
+  check(/1 player/.test(await bor.page.textContent('#games li')), "Bor's open games list Ana's game, 1 player");
+  check(!(await bor.page.textContent('#games')).includes(code), 'without its code');
+  await bor.page.locator('#games li', { hasText: "Ana's game" }).click();
+  check(/Ana's game/.test(await bor.page.textContent('#codeLabel')), 'tapping it asks for the code');
+  await shot(bor, 'open-games.png');
+  await bor.page.fill('#codeInput', code === '1234' ? '4321' : '1234');
+  await bor.page.click('#joinBtn');
+  await bor.page.waitForSelector('#joinErr:not([hidden])');
+  check(/No game has that code/.test(await bor.page.textContent('#joinErr')), 'a wrong code is refused');
+  await joinByList(ana, bor, code);
+  check(true, 'the right code puts Bor in the lobby');
+
+  step('Cid opens a shared link');
+  await cid.page.goto(`https://localhost:${PORT}/?debug&join=${code}`);
+  check(/Invited to game/.test(await cid.page.textContent('#inviteNote')), 'a new player is told what to do');
+  await cid.page.fill('#name', 'Cid');
+  await cid.page.click('.swatch:has-text("Green")');
+  await cid.page.click('#onlineBtn');
+  check((await cid.page.inputValue('#codeInput')) === code, 'the link fills in the code');
+  await cid.page.click('#joinBtn');
+  await cid.page.waitForSelector('#lobby:not([hidden])', { timeout: 10000 });
+  await ana.page.waitForFunction(() => window.__bt.state.players.length === 3);
+  check(true, 'the host lists 3 players');
+  await bor.page.waitForFunction(() => window.__bt.state?.players.length === 3);
+  check((await cid.page.textContent('#lobbyCode')) === code, 'every lobby shows the same code');
+  await bor.page.click('#changeShirt');
+  const red = bor.page.locator('.swatch', { hasText: 'Red' });
+  check((await red.isDisabled()) && /Ana/.test(await red.textContent()), "changing shirt, Ana's red is greyed out with her name");
+  await bor.page.click('#saveBtn');
+  await bor.page.waitForSelector('#lobby:not([hidden])');
   await shot(bor, 'lobby.png');
 
   step('a match to 5; Ana, facing east, hits Bor, who faces north');
@@ -231,9 +257,37 @@ try {
   await bor.page.waitForTimeout(100);
   await shot(bor, 'hit-from-left.png');
 
+  step("Dan, in Bor's blue, can't join; in yellow he joins the running match from the list");
+  const dan = await phone('Dan', 'Blue', [128, 128, 128]); // sees a grey wall
+  phones.push(dan);
+  await dan.page.click('#onlineBtn');
+  const anasGame = "#games li:has-text(\"Ana's game\")";
+  await dan.page.waitForSelector(anasGame, { timeout: 10000 });
+  check(/your colour is taken/.test(await dan.page.textContent(anasGame)), 'the list says his colour is taken there');
+  await dan.page.click(anasGame);
+  check(/already wears your shirt colour/.test(await dan.page.textContent('#joinErr')), 'tapping it says why');
+  await dan.page.fill('#codeInput', code);
+  await dan.page.click('#joinBtn');
+  await dan.page.waitForFunction(() => /Each colour plays once/.test(document.getElementById('joinErr').textContent));
+  check(true, 'joining with the code is refused too');
+  await shot(dan, 'colour-taken.png');
+  await dan.page.click('#onlineBack');
+  await dan.page.click('.swatch:has-text("Yellow")');
+  await dan.page.click('#onlineBtn');
+  await dan.page.waitForFunction(() => !/taken/.test(document.getElementById('games').textContent));
+  const entry = await dan.page.textContent(anasGame);
+  check(/MATCH ON/.test(entry) && /3 players/.test(entry), 'in yellow, the list shows the match is on, with 3 players');
+  await dan.page.locator('#games li', { hasText: "Ana's game" }).click();
+  await dan.page.fill('#codeInput', code);
+  await dan.page.click('#joinBtn');
+  await dan.page.waitForSelector('#play:not([hidden])', { timeout: 10000 });
+  check(await dan.page.isVisible('#dead'), 'Dan enters the match waiting to respawn');
+  await ana.page.waitForFunction(() => window.__bt.state.players.length === 4);
+  check(true, 'the host lists 4 players');
+
   step("Ana's phone dies mid-match");
   await ana.browser.close();
-  phones.shift();
+  phones.splice(phones.indexOf(ana), 1);
   const t0 = Date.now();
   await bor.page.waitForFunction((id) => window.__bt.state?.host === id, bor.id, { timeout: 12000 });
   await cid.page.waitForFunction((id) => window.__bt.state?.host === id, bor.id, { timeout: 12000 });
@@ -247,6 +301,18 @@ try {
   check((await bt(bor, () => window.__bt.state.phase)) === 'playing', 'still playing');
   await shot(cid, 'takeover.png');
 
+  step('Dan leaves: of three players, two play on');
+  await dan.browser.close();
+  phones.splice(phones.indexOf(dan), 1);
+  await bor.page.waitForFunction(
+    (id) => window.__bt.state.players.find((p) => p.id === id)?.connected === false,
+    dan.id,
+    { timeout: 10000 },
+  );
+  await bor.page.waitForTimeout(2000);
+  check((await bt(bor, () => window.__bt.state.phase)) === 'playing', 'still playing');
+  check((await bt(cid, () => window.__bt.state.stopsIn)) === 0, 'no countdown with two left');
+
   step('Cid finishes Bor under the new host');
   await cid.page.waitForSelector('#crosshair.locked');
   await fire(cid, 2);
@@ -257,21 +323,20 @@ try {
   );
   await shot(bor, 'eliminated.png');
 
-  if (shots) {
-    // Screenshots only: Cid's claims finish the match, to show the results screen.
-    step('screenshots: Cid plays the match out');
-    for (let t = Date.now(); Date.now() - t < 60000; ) {
-      const phase = await cid.page.evaluate((target) => {
-        if (window.__bt.state.phase === 'playing') window.__bt.room.send({ t: 'hit', target });
-        return window.__bt.state.phase;
-      }, bor.id);
-      if (phase !== 'playing') break;
-      await cid.page.waitForTimeout(300);
-    }
-    await cid.page.waitForSelector('#over:not([hidden])');
-    await cid.page.waitForTimeout(500);
-    await shot(cid, 'results.png');
-  }
+  step('Cid leaves too: alone, Bor sees the match stop');
+  await cid.browser.close();
+  phones.splice(phones.indexOf(cid), 1);
+  const t1 = Date.now();
+  await bor.page.waitForFunction(() => /stopping in/.test(document.getElementById('goal').textContent), null, {
+    timeout: 10000,
+  });
+  check(await bor.page.isVisible('#deadAlone'), 'Bor sees the countdown, also while eliminated');
+  await shot(bor, 'alone.png');
+  await bor.page.waitForSelector('#lobby:not([hidden])', { timeout: 15000 });
+  check(/match stopped/.test(await bor.page.textContent('#notice')), 'the match stops back to the lobby, and says why');
+  check(Date.now() - t1 >= 9000, `after the 10 s wait (${((Date.now() - t1) / 1000).toFixed(1)} s)`);
+  check(await bor.page.isDisabled('#startBtn'), 'alone, Bor cannot start another match');
+
   console.log('\nE2E PASSED');
 } catch (e) {
   console.error(`\n${e.stack || e}`);

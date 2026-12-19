@@ -3,12 +3,12 @@
 Laser tag with phone cameras. Everyone wears a bright, single-colour T-shirt, opens the game, and
 walks around for real. Point the camera at another player's shirt and tap to fire your blaster.
 
-**Play:** <https://david-letonja-ctg.github.io/Blaster-Tag/>
+**Play:** <https://blaster-tag.138-2-144-201.sslip.io/>
 
-One phone hosts, and the others join by scanning QR codes. Phones talk to each other directly over
-the Wi-Fi: there is no server, and no internet is needed once the game has been opened once. Add it
-to the home screen and it works offline. If the host's phone leaves, another phone takes over and
-the match goes on.
+One phone hosts. The others see the game in the open games list and join with its 4-digit code, or
+open a shared link. Phones can be anywhere in the house, on Wi-Fi or mobile data. If the host's
+phone leaves, another phone takes over and the match goes on. Add it to the home screen to keep it
+like an app; target practice works offline.
 
 <p>
   <img src="docs/media/match.webp" width="260" alt="A match: the crosshair locks onto a player's red shirt, hits, and eliminates them">
@@ -20,22 +20,21 @@ the match goes on.
 
 ## How to play
 
-1. Everyone joins the **same Wi-Fi**. A phone's hotspot works too.
-2. Everyone opens the game, enters a name and picks their shirt colour. **Scan my shirt** matches
+1. Everyone opens the game, enters a name and picks their shirt colour. **Scan my shirt** matches
    your real shirt best.
-3. One player taps **Host game**, and the others tap **Join game**. For each new player:
-   - The host taps **＋ Add player**.
-   - The new player scans the host's code.
-   - The host taps **Scan reply** and scans the new player's code.
+2. Everyone taps **Online play**, and one player taps **Host game**. Their lobby shows the game's code, like **4821**, and a
+   **Share** button that sends a link.
+3. The others tap the game in **Open games**, type the code and tap **Join**, or just open the
+   shared link. Up to 8 players.
 4. Pick the eliminations to win, then **Start match**. Spread out!
 5. When a shirt fills the crosshair, it locks on and shows the player's name. Tap anywhere to fire.
    4 hits eliminate a player, and they're back 6 seconds later.
 
 **Tips:**
-- Use clearly different shirt colours. The lobby warns when two look alike.
+- Each colour plays once per game, and the lobby warns when two look alike.
 - Black, white and grey shirts don't work.
 - Avoid backgrounds the same colour as a shirt.
-- Guest Wi-Fi often stops phones from seeing each other.
+- Matches need internet on every phone; a weak spot only pauses that phone until it reconnects.
 - Play somewhere open and safe, and look up while you move.
 
 More in [docs/gameplay.md](docs/gameplay.md).
@@ -46,15 +45,15 @@ More in [docs/gameplay.md](docs/gameplay.md).
 npm install
 npx playwright install chromium   # once, for the e2e test
 npm test                          # unit tests
-npm run e2e                       # three headless phones: host, join, play, the host leaves
-npm run dev                       # https on the Wi-Fi to try changes on phones
+npm run e2e                       # three headless phones: host, join by code and link, play, the host leaves
+npm run dev                       # the game and its server over https on the Wi-Fi, to try on phones
 ```
 
 `npm run dev` makes its own certificate, so each phone warns once:
 - **Android:** tap "Advanced", then "Proceed".
 - **iPhone:** tap "Show Details", then "visit this website".
 
-Pushing to `main` runs the tests and publishes to GitHub Pages.
+Pushing runs the tests; publishing a GitHub Release puts it online ([docs/hosting.md](docs/hosting.md)).
 
 - How it is built: [docs/architecture.md](docs/architecture.md)
 - Decisions: [docs/decisions.md](docs/decisions.md)

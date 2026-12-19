@@ -1,0 +1,217 @@
+name: Deploy
+
+# Puts a release online (docs/hosting.md): when a GitHub Release (not a pre-release) is published,
+# or by hand for an existing version tag. The game's server serves the game, its open games and its
+# rooms from the VM at SERVER_ADDRESS. Merges to main only run CI.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version tag to deploy (e.g. v0.3.0)
+        required: true
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer one waits instead of cancelling a deploy halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Build the image
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read # read the CI run of the release's commit
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prefix: ${{ steps.meta.outputs.prefix }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Version
+        id: version
+        env:
+          VERSION: ${{ github.event.release.tag_name || inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$VERSION' is not a version tag like v1.2.3"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.version.outputs.version }}
+
+      # Only commits that passed CI on main go live; waits up to 30 minutes for a run in progress.
+      - name: CI passed for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          for _ in $(seq 1 60); do
+            run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --event push \
+              --json status,conclusion --jq 'if length == 0 then "" else (.[0] | "\(.status) \(.conclusion)") end')
+            case "$run" in
+              "completed success") echo "CI passed for $sha"; exit 0 ;;
+              completed*) echo "::error::CI failed for $sha ($run)"; exit 1 ;;
+              "") echo "::error::no CI run on main for $sha; release only commits that are on main"; exit 1 ;;
+            esac
+            echo "CI is $run; waiting"
+            sleep 30
+          done
+          echo "::error::CI did not finish within 30 minutes"
+          exit 1
+
+      - name: Image name
+        id: meta
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          echo "prefix=ghcr.io/${OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/arm64,linux/amd64
+          push: true
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          tags: |
+            ${{ steps.meta.outputs.prefix }}/blaster-tag:${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.prefix }}/blaster-tag:${{ steps.version.outputs.version }}
+            ${{ steps.meta.outputs.prefix }}/blaster-tag:latest
+
+  deploy:
+    name: Deploy to the VM
+    needs: image
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://${{ vars.SERVER_ADDRESS }}/
+    env:
+      TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+      PREFIX: ${{ needs.image.outputs.prefix }}
+      TAG: ${{ needs.image.outputs.tag }}
+      SERVER_ADDRESS: ${{ vars.SERVER_ADDRESS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.image.outputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: SSH key and pinned host key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      # The game and its server share one address: only that site may open the rooms from a browser.
+      - name: Configuration for this version
+        env:
+          HOST_DIR: ${{ vars.HOST_DIR }}
+          HOST_PROJECT: ${{ vars.HOST_PROJECT }}
+        run: |
+          umask 077
+          {
+            echo "IMAGE_PREFIX=$PREFIX"
+            echo "TAG=$TAG"
+            echo "BLASTER_ADDRESS=$SERVER_ADDRESS"
+            echo "ALLOWED_ORIGINS=https://$SERVER_ADDRESS"
+            echo "HOST_DIR=$HOST_DIR"
+            echo "HOST_PROJECT=$HOST_PROJECT"
+            echo "HOST_NETWORK=${HOST_PROJECT}_default"
+          } > env.next
+
+      - name: Copy to the VM
+        run: |
+          ssh "$TARGET" "mkdir -p blaster-tag"
+          scp -q deploy/compose.yml deploy/blaster-tag.caddy deploy/install.sh env.next "$TARGET:blaster-tag/"
+
+      - name: Start the new version
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: |
+          # The token travels on stdin, never on a command line.
+          printf '%s\n' "$REGISTRY_TOKEN" | ssh "$TARGET" "docker login ghcr.io -u '$REGISTRY_USER' --password-stdin >/dev/null"
+          ssh "$TARGET" bash -s <<'SH'
+          set -euo pipefail
+          cd ~/blaster-tag
+          if [ -f .env ]; then cp .env .env.previous; fi
+          mv env.next .env
+          chmod 600 .env
+          bash install.sh
+          SH
+
+      - name: Wait for the health check
+        id: health
+        run: |
+          for _ in $(seq 1 36); do
+            if curl -fsS -o /dev/null --max-time 5 "https://$SERVER_ADDRESS/health"; then
+              echo "healthy"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::https://$SERVER_ADDRESS/health did not answer 200 within 3 minutes"
+          exit 1
+
+      - name: Roll back to the previous version
+        if: failure() && steps.health.outcome == 'failure'
+        run: |
+          ssh "$TARGET" bash -s <<'SH'
+          set -euo pipefail
+          cd ~/blaster-tag
+          docker compose logs --tail 100 blaster-tag || true
+          if [ -f .env.previous ]; then
+            cp .env.previous .env
+            bash install.sh
+            echo "rolled back to $(grep '^TAG=' .env)"
+          else
+            echo "no previous version to roll back to"
+          fi
+          SH
+
+      - name: Smoke test
+        run: node deploy/smoke-test.mjs "https://$SERVER_ADDRESS"
+
+      - name: Remove old images
+        if: success()
+        run: |
+          ssh "$TARGET" bash -s <<'SH'
+          set -euo pipefail
+          cd ~/blaster-tag
+          previous="$(grep '^TAG=' .env.previous 2>/dev/null | cut -d= -f2 || true)"
+          keep=" $(grep '^TAG=' .env | cut -d= -f2) $previous "
+          docker images --format '{{.Repository}}:{{.Tag}}' | { grep -E '/blaster-tag:' || true; } | while read -r image; do
+            case "$keep" in *" ${image##*:} "*) ;; *) docker rmi "$image" >/dev/null || true ;; esac
+          done
+          SH
+
+      - name: Sign out of the registry
+        if: always()
+        run: ssh "$TARGET" "docker logout ghcr.io >/dev/null" || true

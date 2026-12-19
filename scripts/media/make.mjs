@@ -108,20 +108,14 @@ function followCamera(p, clip, extra = '') {
 const tap = (p) => p.page.mouse.click(195, 420);
 const locked = (p) => p.page.evaluate(() => document.getElementById('crosshair').classList.contains('locked'));
 
+/** The joiner types the host's code into the start screen's code box. */
 async function add(host, joiner) {
-  await host.page.click('#addBtn');
   await host.page.waitForFunction(() => window.__bt.code());
-  const offer = await host.page.evaluate(() => window.__bt.code());
+  const code = await host.page.evaluate(() => window.__bt.code());
+  await joiner.page.click('#onlineBtn');
+  await joiner.page.fill('#codeInput', code);
   await joiner.page.click('#joinBtn');
-  await joiner.page.waitForSelector('#qrscan:not([hidden])');
-  await joiner.page.evaluate((c) => window.__bt.scanAsJoiner(c), offer);
-  await joiner.page.waitForFunction(() => window.__bt.code());
-  const reply = await joiner.page.evaluate(() => window.__bt.code());
-  await host.page.click('#showPrimary');
-  await host.page.waitForSelector('#qrscan:not([hidden])');
-  await host.page.evaluate((c) => window.__bt.scanAsHost(c), reply);
   await joiner.page.waitForSelector('#lobby:not([hidden])', { timeout: 20000 });
-  await host.page.click('#showBack').catch(() => {});
 }
 
 async function match() {
@@ -129,6 +123,7 @@ async function match() {
   const ana = await phone('Ana', 'Blue', 'match');
   const bor = await phone('Bor', 'Red', 'practice');
   try {
+    await ana.page.click('#onlineBtn');
     await ana.page.click('#hostBtn');
     await ana.page.waitForSelector('#lobby:not([hidden])');
     await add(ana, bor);
@@ -297,7 +292,7 @@ for (const clip of ['match', 'practice']) {
   console.log(`rendering the ${clip} footage (a few minutes)`);
   blender('room.py', foot, clip);
 }
-const server = spawn(process.execPath, ['scripts/dev-server.mjs'], {
+const server = spawn(process.execPath, ['server/index.mjs', '--dev'], {
   cwd: root,
   env: { ...process.env, PORT: String(PORT) },
   stdio: 'ignore',

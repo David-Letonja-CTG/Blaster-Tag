@@ -1,8 +1,6 @@
-import { PRESETS, aimAt, hsvToCss, sampleShirt, tooSimilar } from './color.js';
+import { PRESETS, aimAt, hsvToCss, sameColour, sampleShirt, tooSimilar } from './color.js';
 import { sfx, unlockAudio } from './sound.js';
-import { Room, CONNECT_MS } from './net/room.js';
-import { isCode } from './net/signal.js';
-import { drawQr, scanQr } from './qr.js';
+import { Room } from './net/room.js';
 import { RULES } from './game.js';
 import {
   currentHeading,
@@ -18,14 +16,22 @@ const MAG_SIZE = 10;
 const RELOAD_MS = 1800;
 const FIRE_GAP_MS = 220;
 const SAMPLE = 40; // the crosshair circle is read as a SAMPLE×SAMPLE image
-// The joiner can't see when the host scans the reply, so it waits longer than the host's 15 s.
-const JOIN_WAIT_MS = 45000;
-const NO_LINK =
-  "Couldn't connect. Are both phones on the same Wi-Fi? Guest Wi-Fi often blocks this.";
+const GAMES_EVERY_MS = 5000; // the open games list refreshes this often on the start screen
+const OFFLINE = "Can't reach the game's server. Matches need internet; target practice works without it.";
+const FAILS = {
+  code: 'No game has that code. Check it with the host.',
+  full: 'That game is full (8 players).',
+  busy: 'Too many wrong codes. Wait a minute, then try again.',
+  'server-full': 'The server is full right now. Try again in a minute.',
+  offline: OFFLINE,
+  lost: 'Lost the game: nobody is hosting it any more.',
+  colour: 'Someone in that game already wears your shirt colour. Each colour plays once per game: go Back to change your shirt.',
+  bad: 'Something went wrong. Try again.',
+};
 
 const DEBUG = new URLSearchParams(location.search).has('debug');
 const $ = (id) => document.getElementById(id);
-const screens = ['join', 'scan', 'qrscan', 'qrshow', 'lobby', 'play', 'over', 'drill'];
+const screens = ['join', 'online', 'scan', 'lobby', 'play', 'over', 'drill'];
 
 // ---- this phone's player (remembered) ----
 const store = {
@@ -62,9 +68,9 @@ let stateAt = 0;
 let chosenColor = store.color;
 let killChoice = 5;
 /**
- * Screens that are not the match's own: 'join' | 'shirt' | 'joinScan' | 'reply' | 'invite' |
- * 'replyScan' | 'practice' | 'drill' (practice results), or null to follow the match (lobby,
- * play, over).
+ * Screens that are not the match's own: 'join' (name and shirt) | 'online' (host or join) |
+ * 'shirt' | 'practice' | 'drill' (practice results), or null to follow the match (lobby, play,
+ * over; the online screen while joining).
  */
 let ui = 'join';
 let editing = false; // on the join screen while in a room
@@ -89,6 +95,9 @@ function newRoom() {
         refill();
       }
       if (snap.phase === 'playing' && !wasPlaying) refill();
+      // Everyone else left and didn't come back in time (spec: match, Players leaving).
+      if (wasPlaying && snap.phase === 'lobby' && snap.stopped)
+        notice('Not enough players left: the match stopped', true);
       wasPlaying = snap.phase === 'playing';
       render();
     },
@@ -102,13 +111,22 @@ function newRoom() {
       else notice(`${player(hostId)?.name ?? 'Another phone'} is hosting now`);
       render();
     },
+    onCode(code) {
+      gameCode = code;
+      render();
+    },
     onJoined() {
-      clearTimeout(joinTimer);
       ui = null;
       render();
     },
     onFail(reason) {
-      leaveRoom(reason === 'full' ? 'The game is full.' : 'Lost the game: nobody is hosting.');
+      // A wrong code keeps the code box open for another try.
+      if (reason === 'code' || reason === 'busy') askCode();
+      leaveRoom(FAILS[reason] ?? FAILS.bad);
+    },
+    onConnection(up) {
+      if (!up) notice('Connection lost — reconnecting…', true);
+      else if (state) notice('Back online');
     },
   });
   return room;
@@ -119,7 +137,8 @@ function leaveRoom(error) {
   room?.leave();
   room = null;
   state = null;
-  ui = 'join';
+  gameCode = null;
+  ui = 'online';
   editing = false;
   $('joinErr').hidden = !error;
   $('joinErr').textContent = error ?? '';
@@ -141,12 +160,14 @@ function render() {
   } else if (ui === 'drill') {
     show('drill');
     renderDrill();
-  } else if (ui === 'join' || (ui === null && (!room || !state)) || editing) {
+  } else if (ui === 'shirt') show('scan');
+  else if (ui === 'join' || editing) {
     show('join');
     renderJoin();
-  } else if (ui === 'shirt') show('scan');
-  else if (ui === 'joinScan' || ui === 'replyScan') show('qrscan');
-  else if (ui === 'reply' || ui === 'invite') show('qrshow');
+  } else if (ui === 'online' || !room || !state) {
+    show('online');
+    renderOnline();
+  }
   else if (state.phase === 'lobby') {
     show('lobby');
     renderLobby();
@@ -176,18 +197,42 @@ function renderJoin() {
       sw.append(b);
     }
   }
-  [...sw.children].forEach((b, i) =>
-    b.classList.toggle('on', !!chosenColor && chosenColor.name === PRESETS[i].name),
-  );
+  // Changing shirt in a game: colours other players wear are not on offer.
+  const wornBy = (c) =>
+    editing && state ? state.players.find((o) => o.id !== myId && sameColour(o.color, c)) : null;
+  [...sw.children].forEach((b, i) => {
+    const owner = wornBy(PRESETS[i]);
+    b.classList.toggle('on', !!chosenColor && chosenColor.name === PRESETS[i].name);
+    b.classList.toggle('taken', !!owner);
+    b.disabled = !!owner;
+    b.textContent = owner ? `${PRESETS[i].name} · ${owner.name}` : PRESETS[i].name;
+  });
+  const clash = wornBy(chosenColor);
   $('chosenDot').style.background = chosenColor ? hsvToCss(chosenColor) : '#333';
   $('chosenText').textContent = chosenColor
     ? chosenColor.name
       ? `${chosenColor.name} shirt`
       : 'Scanned shirt colour'
     : 'Pick or scan your shirt colour';
-  $('startBtns').hidden = editing;
+  $('onlineBtn').hidden = editing;
+  $('practiceBtn').hidden = editing;
   $('saveBtn').hidden = !editing;
-  for (const b of ['hostBtn', 'joinBtn', 'saveBtn']) $(b).disabled = !chosenColor;
+  $('inviteNote').hidden = editing || !$('inviteNote').textContent;
+  $('onlineBtn').disabled = !chosenColor;
+  $('saveBtn').disabled = !chosenColor || !!clash;
+  if (clash) $('chosenText').textContent = `${clash.name} already wears this colour`;
+  $('onlineBtn').textContent = chosenColor ? 'Online play' : 'Online play · pick your shirt first';
+}
+
+// ---- online: host or join ----
+function renderOnline() {
+  $('onlineDot').style.background = chosenColor ? hsvToCss(chosenColor) : '#333';
+  $('onlineMe').textContent = `Playing as ${store.name || 'Player'}`;
+  const joining = !!room && !state;
+  $('hostBtn').disabled = joining;
+  $('joinBtn').disabled = joining || !/^\d{4}$/.test($('codeInput').value);
+  $('joinBtn').textContent = joining ? 'Joining…' : 'Join';
+  if (!room) pollGames();
 }
 
 function saveProfile() {
@@ -201,16 +246,31 @@ function saveProfile() {
 }
 
 $('name').value = store.name;
+$('onlineBtn').onclick = () => {
+  store.name = $('name').value.trim() || 'Player';
+  store.color = chosenColor;
+  $('inviteNote').textContent = '';
+  ui = 'online';
+  render();
+};
+$('onlineBack').onclick = () => {
+  $('joinErr').hidden = true;
+  ui = 'join';
+  render();
+};
 $('hostBtn').onclick = () => {
   saveProfile();
   newRoom().host();
   ui = null;
   render();
 };
-$('joinBtn').onclick = () => {
-  saveProfile();
-  ui = 'joinScan';
-  render();
+$('joinBtn').onclick = () => joinWith($('codeInput').value);
+$('codeInput').oninput = () => {
+  $('codeInput').value = $('codeInput').value.replace(/\D/g, '').slice(0, 4);
+  renderOnline();
+};
+$('codeInput').onkeydown = (e) => {
+  if (e.key === 'Enter' && !$('joinBtn').disabled) $('joinBtn').click();
 };
 $('saveBtn').onclick = () => {
   saveProfile();
@@ -241,121 +301,114 @@ $('scanUse').onclick = () => {
   render();
 };
 
-// ---- joining by QR (spec: phone-hosting) ----
-let scanner = null;
-let joinTimer = 0;
+// ---- open games and codes (spec: phone-hosting) ----
+let gameCode = null;
+let gamesTimer = 0;
 
-/** The joiner scanned something: the host's invite starts the join. */
-async function onJoinScan(text) {
-  if (!isCode(text, 'offer')) {
-    $('qrHint').textContent = isCode(text)
-      ? "That's a player's reply. Scan the host's code."
-      : "That's not a Blaster Tag code. Scan the host's code.";
-    return false;
+function joinWith(code) {
+  if (!/^\d{4}$/.test(code) || !chosenColor) return;
+  saveProfile();
+  $('codeField').classList.remove('ask');
+  newRoom().join(code);
+  ui = null;
+  render();
+}
+
+/** Puts the cursor in the code box, e.g. after tapping a game on the list. */
+function askCode(name) {
+  $('codeLabel').textContent = name ? `${name}'s game: enter its code` : 'Have a code?';
+  $('codeField').classList.toggle('ask', !!name);
+  $('codeInput').focus();
+}
+
+/** Refreshes the open games list while the start screen shows (not hosting or joining). */
+function pollGames() {
+  if (gamesTimer) return;
+  const poll = async () => {
+    gamesTimer = 0;
+    if (ui !== 'online' || room || document.hidden) {
+      if (ui === 'online' && !room) gamesTimer = setTimeout(poll, GAMES_EVERY_MS);
+      return;
+    }
+    try {
+      const res = await fetch('api/lobbies', { cache: 'no-store' });
+      if (!res.ok) throw new Error(String(res.status));
+      renderGames((await res.json()).lobbies);
+    } catch {
+      renderGames(null);
+    }
+    if (ui === 'online' && !room) gamesTimer = setTimeout(poll, GAMES_EVERY_MS);
+  };
+  gamesTimer = setTimeout(poll, 0);
+}
+
+function renderGames(games) {
+  const list = $('games');
+  if (!games) {
+    list.replaceChildren();
+    $('gamesNote').textContent = OFFLINE;
+    return;
   }
-  $('qrHint').textContent = 'Got it…';
+  list.replaceChildren(
+    ...games.map((g) => {
+      const li = document.createElement('li');
+      // Each colour plays once per game: a game where my shirt's colour is worn can't be joined.
+      const taken = (g.hues ?? []).some((h) => sameColour({ h }, chosenColor));
+      li.classList.toggle('taken', taken);
+      li.append(
+        text(`${g.name}'s game`, 'grow'),
+        ...(g.playing ? [text('MATCH ON', 'live')] : []),
+        text(
+          taken ? 'your colour is taken' : `${g.players} ${g.players === 1 ? 'player' : 'players'}`,
+          'meta',
+        ),
+      );
+      li.onclick = () => {
+        $('joinErr').hidden = !taken;
+        if (taken)
+          $('joinErr').textContent = `Someone in ${g.name}'s game already wears your shirt colour.`;
+        else askCode(g.name);
+      };
+      return li;
+    }),
+  );
+  $('gamesNote').textContent = games.length
+    ? 'Tap a game, then type the code its host gives you.'
+    : 'No games yet. Host one and give your friends the code!';
+}
+
+/** A link that opens the game and joins with the code (spec: phone-hosting, Sharing a game). */
+async function shareGame() {
+  if (!gameCode) return;
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set('join', gameCode);
+  const host = player(state?.host)?.name;
+  const textMsg = `Join ${host ? `${host}'s` : 'my'} Blaster Tag game: code ${gameCode}`;
   try {
-    const reply = await newRoom().join(text); // the camera is still on: real addresses
-    showQr('reply', reply);
-    clearTimeout(joinTimer);
-    joinTimer = setTimeout(() => leaveRoom(NO_LINK), JOIN_WAIT_MS);
-  } catch {
-    leaveRoom('That code could not be used. Ask the host to show a new one.');
-  }
-  return true;
-}
-
-/** The host scanned something: a player's reply completes their join. */
-function onReplyScan(text) {
-  if (!isCode(text, 'answer')) {
-    $('qrHint').textContent = isCode(text)
-      ? "That's your own code. Scan the new player's reply."
-      : "That's not a Blaster Tag code. Scan the new player's reply.";
-    return false;
-  }
-  ui = 'invite';
-  render();
-  $('qrCanvas').classList.add('dim');
-  status('Connecting…');
-  $('showPrimary').hidden = true;
-  room
-    .acceptReply(text)
-    .then((id) => {
-      ui = null;
-      render();
-      notice(`${player(id)?.name ?? 'A player'} joined`);
-    })
-    .catch(() => {
-      status(NO_LINK, true);
-      $('showPrimary').hidden = false;
-      $('showPrimary').textContent = 'Try again';
-      $('showPrimary').onclick = startInvite;
-    });
-  return true;
-}
-
-function showQr(kind, code) {
-  ui = kind;
-  render();
-  const canvas = $('qrCanvas');
-  canvas.classList.remove('dim');
-  canvas.dataset.code = DEBUG ? code : '';
-  drawQr(canvas, code);
-  $('showStatus').hidden = true;
-  if (kind === 'reply') {
-    $('showTitle').textContent = 'Show this to the host';
-    $('showText').textContent = 'The host taps "Scan reply" and scans this code.';
-    $('showPrimary').hidden = true;
-    $('showBack').textContent = 'Cancel';
-    $('showBack').onclick = () => leaveRoom();
-    status('Waiting for the host…');
-  } else {
-    $('showTitle').textContent = 'Add a player';
-    $('showText').textContent = 'The new player taps "Join game" and scans this code.';
-    $('showPrimary').hidden = false;
-    $('showPrimary').textContent = 'Scan reply';
-    $('showPrimary').onclick = () => {
-      ui = 'replyScan';
-      render();
-    };
-    $('showBack').textContent = 'Done';
-    $('showBack').onclick = () => {
-      ui = null;
-      render();
-    };
+    if (navigator.share) await navigator.share({ title: 'Blaster Tag', text: textMsg, url: url.href });
+    else {
+      await navigator.clipboard.writeText(`${textMsg}\n${url.href}`);
+      notice('Link copied');
+    }
+  } catch (e) {
+    if (e?.name !== 'AbortError') notice(`Code ${gameCode}: share it by hand`);
   }
 }
+$('shareBtn').onclick = shareGame;
+$('shareBtn2').onclick = shareGame;
 
-async function startInvite() {
-  ui = 'invite';
-  render();
-  $('showTitle').textContent = 'Add a player';
-  $('showText').textContent = '';
-  $('qrCanvas').classList.add('dim');
-  $('qrCanvas').dataset.code = '';
-  $('showPrimary').hidden = true;
-  status('Making a code…');
-  // Browsers only show the phone's real Wi-Fi address while the camera is allowed.
-  await cameraReady;
-  try {
-    showQr('invite', await room.makeInvite());
-  } catch {
-    status('Could not make a code. Is Wi-Fi on?', true);
+// A shared link: ?join=4821 fills the code, and joins at once for a player who is ready.
+{
+  const params = new URLSearchParams(location.search);
+  const code = params.get('join');
+  if (code && /^\d{4}$/.test(code)) {
+    $('codeInput').value = code;
+    params.delete('join');
+    const rest = params.toString();
+    history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : ''));
+    if (store.name && store.color) setTimeout(() => joinWith(code), 0);
+    else $('inviteNote').textContent = `Invited to game ${code}: pick your name and shirt, then tap Online play.`;
   }
-}
-$('addBtn').onclick = startInvite;
-$('addBtn2').onclick = startInvite;
-
-$('qrCancel').onclick = () => {
-  ui = ui === 'replyScan' ? 'invite' : 'join';
-  render();
-  if (ui === 'invite') startInvite();
-};
-
-function status(text, bad) {
-  $('showStatus').hidden = false;
-  $('showStatus').textContent = text;
-  $('showStatus').classList.toggle('bad', !!bad);
 }
 
 // ---- lobby ----
@@ -374,10 +427,10 @@ function renderLobby() {
     }),
   );
   const hosting = state.host === myId;
-  $('addBtn').hidden = !hosting;
+  $('lobbyCode').textContent = gameCode ?? '····';
   $('hostLine').textContent = hosting
-    ? 'You are hosting. Keep the game open; if your phone leaves, another phone takes over.'
-    : `Hosted by ${player(state.host)?.name ?? '…'}. Ask them to add new players.`;
+    ? 'You are hosting. Give out the code or share it. Keep the game open; if your phone leaves, another phone takes over.'
+    : `Hosted by ${player(state.host)?.name ?? '…'}. Anyone can share the code.`;
 
   const mine = me();
   const clash = state.players.find(
@@ -446,7 +499,7 @@ function renderOver() {
         return li;
       }),
   );
-  $('addBtn2').hidden = state.host !== myId;
+  $('overCode').textContent = gameCode ? `· ${gameCode}` : '';
 }
 $('lobbyBtn').onclick = () => room.send({ t: 'lobby' });
 
@@ -483,7 +536,10 @@ function renderPlay() {
   $('hpBar').style.setProperty('--segs', String(Math.max(1, Math.round(state.maxHp / RULES.damage))));
   $('hpNum').textContent = String(Math.max(0, m.hp));
   $('hpNum').classList.toggle('low', hp <= 0.25);
-  $('goal').textContent = `First to ${state.killsToWin}`;
+  if (!state.stopsIn) {
+    $('goal').textContent = `First to ${state.killsToWin}`;
+    $('goal').classList.remove('hurry');
+  }
   const best = Math.max(0, ...state.players.map((p) => p.kills));
   $('scores').replaceChildren(
     ...state.players
@@ -689,15 +745,10 @@ function notice(msg, bad) {
 // ---- camera ----
 let stream = null;
 let streamFor = null;
-let cameraReady = Promise.resolve();
 
 /** Which camera the current screen needs: [key, facing, video] or null. */
 function cameraWanted() {
   if (ui === 'shirt') return [`shirt:${scanFacing}`, scanFacing, $('scanVideo')];
-  if (ui === 'joinScan' || ui === 'replyScan') return [ui, 'environment', $('qrVideo')];
-  // Hidden while the host shows a code: keeps the phone's real Wi-Fi address in the code.
-  if (ui === 'invite') return ['invite', 'environment', $('inviteVideo')];
-  if (ui === 'reply') return ['reply', 'environment', $('inviteVideo')];
   if ((ui === null && state?.phase === 'playing') || ui === 'practice')
     return ['play', 'environment', $('playVideo')];
   return null;
@@ -711,7 +762,7 @@ function updateCamera() {
   if (!want) return;
   const [, facing, video] = want;
   streamFor = key;
-  cameraReady = (async () => {
+  (async () => {
     try {
       const s = await navigator.mediaDevices.getUserMedia({
         audio: false,
@@ -726,12 +777,6 @@ function updateCamera() {
       video.style.transform = facing === 'user' ? 'scaleX(-1)' : '';
       await video.play().catch(() => {});
       $('camErr').hidden = true;
-      if (key === 'joinScan' || key === 'replyScan') {
-        $('qrTitle').textContent =
-          key === 'joinScan' ? "Scan the host's code" : "Scan the new player's reply";
-        $('qrHint').textContent = 'Hold the code inside the square.';
-        scanner = scanQr(video, key === 'joinScan' ? onJoinScan : onReplyScan);
-      }
     } catch (err) {
       const msg = !window.isSecureContext
         ? 'The camera needs an https:// page.'
@@ -739,14 +784,11 @@ function updateCamera() {
       $('camErr').textContent = msg;
       $('camErr').hidden = key !== 'play';
       $('scanText').textContent = msg;
-      $('qrHint').textContent = msg;
     }
   })();
 }
 
 function stopCamera() {
-  scanner?.stop();
-  scanner = null;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   streamFor = null;
@@ -1072,6 +1114,18 @@ function loop() {
         $('tagHp').classList.toggle('low', hp <= 0.25);
       }
     }
+    // Alone in the match: count down to its stop, in place of the goal.
+    if (frame % 6 === 0) {
+      const left = state?.stopsIn ? state.stopsIn - (performance.now() - stateAt) : 0;
+      const text = `Everyone else left · stopping in ${Math.ceil(Math.max(0, left) / 1000)} s`;
+      if (state?.stopsIn) {
+        $('goal').textContent = text;
+        $('goal').classList.add('hurry');
+      }
+      // The eliminated overlay covers the goal line: say it there too.
+      $('deadAlone').hidden = !state?.stopsIn;
+      if (state?.stopsIn) $('deadAlone').textContent = text;
+    }
     const m = me();
     if (m && m.hp <= 0) {
       const left = Math.max(0, m.respawnIn - (performance.now() - stateAt));
@@ -1137,7 +1191,7 @@ if ('serviceWorker' in navigator && !DEBUG) {
 render();
 loop();
 if (DEBUG) {
-  // For the automated match: pass codes as text instead of scanning them.
+  // For the automated tests: the match state, the game's code, the compass and practice.
   window.__bt = {
     get state() {
       return state;
@@ -1147,9 +1201,7 @@ if (DEBUG) {
     },
     myId,
     readAim,
-    code: () => $('qrCanvas').dataset.code,
-    scanAsJoiner: (text) => onJoinScan(text),
-    scanAsHost: (text) => onReplyScan(text),
+    code: () => gameCode,
     setHeading: (h) => setHeadingForTest(h),
     get drill() {
       return drill;
@@ -1160,6 +1212,5 @@ if (DEBUG) {
     droneFires: () => {
       drill.charging = { droneId: drill.drones[0].id, firesAt: performance.now() };
     },
-    CONNECT_MS,
   };
 }

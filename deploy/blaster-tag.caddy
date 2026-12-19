@@ -1,0 +1,16 @@
+# The game's site in the host's Caddy: install.sh replaces BLASTER_ADDRESS with its name (e.g.
+# blaster-tag.<ip>.sslip.io, HTTPS with its own certificate) and writes this to the host's sites/.
+# The game's server serves everything there: the game, /api, /health and the /rooms WebSocket
+# (Caddy upgrades WebSockets itself).
+BLASTER_ADDRESS {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(self), microphone=()"
+		-Server
+	}
+
+	reverse_proxy blaster-tag:8080
+}

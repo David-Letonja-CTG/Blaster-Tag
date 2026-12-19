@@ -4,48 +4,62 @@
 
 - Everyone wears a **bright, single-colour T-shirt**, and every shirt is a different colour.
   Red, blue, green and yellow work best. Black, white and grey shirts don't work.
-- All phones join the **same Wi-Fi**. No internet is needed once the game has been opened once.
-  Guest networks that keep devices apart won't work. A phone's hotspot works: everyone joins it.
+- Every phone needs **internet**: Wi-Fi or mobile data, and they don't have to share a network.
+  Players can be anywhere in the house or garden.
 - Play somewhere open and safe. Keep looking up while you move.
 
 ## Getting into a game
 
 1. Open the game and enter your name. Pick your shirt colour, or tap **Scan my shirt** and fill
    the square with it.
-2. One player taps **Host game**. Everyone else taps **Join game**.
-3. For each new player:
-   - The host taps **＋ Add player**, and a QR code appears.
-   - The new player scans it, and their phone shows a reply code.
-   - The host taps **Scan reply** and scans that.
-
-   It takes two scans per player. Once in, players are linked to each other automatically.
-4. Anyone picks the eliminations to win (3, 5, 10 or 15) and taps **Start match**.
+2. Tap **Online play**. One player taps **Host game**. Their lobby shows the game's code, for
+   example **4821**.
+3. Everyone else finds the game under **Open games** on the Online play screen. The list shows the host's
+   name and how many have joined, but never the code. Tap the game, type the code the host tells
+   you, and tap **Join**.
+   - **Share** in the lobby (and on the results) sends a link instead: opening it joins at once
+     for a player who has set a name and shirt; otherwise it asks for them first, then fills in the
+     code.
+   - **Each colour plays once per game.** A game where someone already wears your colour shows
+     "your colour is taken" and can't be joined: change shirt, or host your own.
+   - Every player's lobby shows the code, so anyone can invite more. Up to 8 players.
+4. With 2 or more in the lobby, anyone picks the eliminations to win (3, 5, 10 or 15) and taps
+   **Start match**.
 
 ### Joining, screen by screen
 
 ```mermaid
 stateDiagram-v2
-  state "Start: name and shirt" as Start
+  state "Start: name, shirt" as Start
   state "Scan my shirt" as Shirt
-  state "Scan the host's code" as ScanInvite
-  state "Show my reply code" as Reply
-  state "Lobby" as Lobby
-  state "Show the invite code" as Invite
-  state "Scan the reply" as ScanReply
+  state "Online play: host, open games, code" as Online
+  state "Lobby: code and Share" as Lobby
 
   [*] --> Start
   Start --> Shirt: Scan my shirt
   Shirt --> Start: Use this colour
-  Start --> Lobby: Host game
-  Start --> ScanInvite: Join game
-  ScanInvite --> Reply: code scanned
-  Reply --> Lobby: the host scans it
-  Lobby --> Invite: Add player
-  Invite --> ScanReply: Scan reply
-  ScanReply --> Lobby: reply scanned
+  Start --> Online: Online play
+  Online --> Start: Back
+  Online --> Lobby: Host game
+  Online --> Lobby: a game's code, then Join
+  [*] --> Lobby: a shared link (name and shirt set)
+  [*] --> Start: a shared link (new player), then Online play
+  Lobby --> Online: Leave game
 ```
 
-Every scan screen has **Cancel**, and a waiting joiner can cancel too. **Done** closes the invite.
+**When a code doesn't work:** a wrong code says so and keeps the box for another try; after 20
+wrong codes in a minute the phone has to wait. A full game (8) says it's full.
+
+**Connection trouble:** a phone that loses its connection shows "reconnecting" and tries again by
+itself, back into the same game. A phone that can't reach the server at all says so, and target
+practice still works.
+
+**Joining a running match:** a game with a match on can still be joined, up to 8 players. The new
+player starts out eliminated and comes in 6 s later.
+
+**Players leaving a match:** with three or more, the others play on. When only one player is left,
+they see "Everyone else left · stopping in 10 s". If nobody comes back in time, the match stops and
+everyone is back in the lobby.
 
 ### A match, start to end
 
@@ -58,6 +72,7 @@ stateDiagram-v2
   [*] --> Lobby
   Lobby --> Match: Start match
   Match --> Over: someone reaches the goal
+  Match --> Lobby: one player left for 10 s
   Over --> Lobby: Back to lobby
   Lobby --> [*]: Leave game
 ```
@@ -78,7 +93,7 @@ stateDiagram-v2
 ## Target practice
 
 **Target practice** on the start screen is a 60-second round alone: no shirt colour, no other
-phones, no Wi-Fi.
+phones, no internet.
 - **The drones:** three glowing drones hover around you over the camera picture.
   - With motion sensors, each drone keeps its place in the room. Turn and tilt the phone to find
     them; an arrow at the edge points to the nearest one.

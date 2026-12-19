@@ -1,0 +1,30 @@
+# The game's server on a shared VM (docs/hosting.md): one container serving the game, its open games
+# and its rooms, kept in memory (no database). It joins the host stack's network, and the host's
+# Caddy serves it at its own name (the site block install.sh writes). Values come from the .env file
+# next to this file, which the deploy workflow writes from GitHub settings.
+#   TAG               image tag (a commit SHA)         IMAGE_PREFIX   e.g. ghcr.io/david-letonja-ctg
+#   ALLOWED_ORIGINS   browser origins allowed to open the rooms (this site)
+#   HOST_NETWORK      the host stack's network
+name: blaster-tag
+
+services:
+  # A name of its own: every service on the shared network answers by its service name.
+  blaster-tag:
+    image: ${IMAGE_PREFIX:-ghcr.io/david-letonja-ctg}/blaster-tag:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      # Behind Caddy: the client's address comes from X-Forwarded-For (limits only; never stored).
+      TRUST_PROXY: "1"
+    networks:
+      - host
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  host:
+    name: ${HOST_NETWORK:?set HOST_NETWORK}
+    external: true

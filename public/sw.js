@@ -12,13 +12,9 @@ const FILES = [
   'js/compass.js',
   'js/practice.js',
   'js/game.js',
-  'js/qr.js',
   'js/sound.js',
-  'js/net/link.js',
   'js/net/room.js',
-  'js/net/signal.js',
-  'vendor/jsqr.mjs',
-  'vendor/qrcode.mjs',
+  'js/net/relay.js',
   'img/blaster.png',
   'img/blaster.json',
   'icons/icon.svg',
@@ -31,8 +27,8 @@ self.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      // Ask the server, not the browser's HTTP cache: Pages lets files be reused for 10 minutes,
-      // and a stale copy here would keep the old version alive after an update.
+      // Ask the server, not the browser's HTTP cache: a stale copy here would keep the old
+      // version alive after an update.
       .then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' }))))
       .then(() => self.skipWaiting()),
   );
@@ -50,7 +46,10 @@ self.addEventListener('activate', (e) => {
 // Cache first, so the game opens offline at once; the cache is refreshed in the background.
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  // The open games and the health check are live: never from the cache.
+  if (url.pathname.startsWith('/api/') || url.pathname === '/health') return;
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const hit = await cache.match(req, { ignoreSearch: true });

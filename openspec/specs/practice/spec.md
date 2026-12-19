@@ -6,7 +6,7 @@ A round alone against drones, for when no one else is around: the same blaster a
 ## Requirements
 
 ### Requirement: Starting practice
-The start screen SHALL offer Target practice. It SHALL start a round alone, with no shirt colour, no other phones and no Wi-Fi. On iPhone it SHALL ask for motion access, as Host game and Join game do. During the round a quit button SHALL end it at once and return to the start screen.
+The start screen SHALL offer Target practice. It SHALL start a round alone, with no shirt colour, no other phones and no internet. On iPhone it SHALL ask for motion access, as Host game and Join game do. During the round a quit button SHALL end it at once and return to the start screen.
 
 #### Scenario: Practice alone
 - **WHEN** a player with no shirt colour chosen taps Target practice

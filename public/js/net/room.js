@@ -1,23 +1,20 @@
-// A match between phones with no server (spec: phone-hosting, design: phone-hosted-play).
+// A match between phones through the game's server (spec: phone-hosting, design: online-lobbies).
 //
-// - The host runs the match rules (Game) and sends the state to everyone: on every change, and at
-//   least once a second as a heartbeat. Players send their actions to the host.
-// - The first link to the host comes from two QR codes. Every other link (player ↔ player) is
-//   negotiated through the host, so everyone ends up linked to everyone.
-// - When the host goes silent, the earliest-seated remaining player rebuilds the match from the
-//   last state and hosts it.
+// - The host's phone runs the match rules (Game, D3) and sends the state to everyone: on every
+//   change, and at least once a second as a heartbeat. Players send their actions to the host.
+// - The server only passes messages between the game's phones; it tells everyone when a phone
+//   joins (`here`) or its connection closes (`gone`).
+// - When the host is gone, or silent for 4 s, the earliest-seated remaining player rebuilds the
+//   match from the last state and hosts it. The game keeps its code.
 import { Game } from '../game.js';
-import { Link } from './link.js';
-import { fromCode, isCode, toCode } from './signal.js';
+import { Relay } from './relay.js';
 
 export const HEARTBEAT_MS = 1000;
 export const HOST_SILENT_MS = 4000;
-export const CONNECT_MS = 15000;
-const MESH_RETRY_MS = 10000;
 
 /**
  * Who hosts after `gone` left: the lowest seat among the players still connected in the last
- * state that this phone has a link to, and this phone itself (design: host takeover).
+ * state who are still in the game, and this phone itself (design: host takeover).
  * @param {{id: string, seat: number, connected: boolean}[]} players
  * @param {{gone: string | null, me: string, linked: (id: string) => boolean}} opts
  */
@@ -39,134 +36,95 @@ export class Room {
    *   onState: (snap: any) => void,
    *   onEvent: (ev: any) => void,
    *   onHostChange: (hostId: string, previous: string | null) => void,
+   *   onCode?: (code: string) => void,
    *   onJoined?: () => void,
-   *   onFail?: (reason: 'full' | 'lost') => void,
+   *   onFail?: (reason: string) => void,
+   *   onConnection?: (up: boolean) => void,
+   *   relay?: object,  Relay options for tests (url, connect)
    * }} opts
    */
   constructor(opts) {
     this.opts = opts;
     this.id = opts.id;
-    /** @type {Map<string, Link>} open links by player id */
-    this.links = new Map();
-    /** @type {Map<string, {link: Link, at: number}>} player links being negotiated through the host */
-    this.meshPending = new Map();
-    this.invite = null; // the host's link waiting for a QR reply
-    this.joinLink = null; // the joiner's link to the host, until welcomed
+    this.code = null;
+    /** @type {Set<string>} the other phones in the game right now */
+    this.members = new Set();
     this.hostId = null;
     this.game = null;
     this.state = null;
     this.lastHostAt = 0;
     this.lastBroadcast = 0;
+    this.listed = ''; // what the open games list last heard about this game
     this.closed = false;
+    this.net = new Relay({
+      ...opts.relay,
+      onOpened: (code) => this.#opened(code),
+      onEntered: (code, members, again) => this.#entered(code, members, again),
+      onRefused: (reason) => this.opts.onFail?.(reason),
+      onMessage: (from, msg) => this.#receive(from, msg, performance.now()),
+      onHere: (id) => this.members.add(id),
+      onGone: (id) => this.#gone(id),
+      onConnection: (up) => this.opts.onConnection?.(up),
+    });
     this.timer = setInterval(() => this.#tick(), 200);
-    this.handlers = {
-      onOpen: (l) => this.#opened(l),
-      onMessage: (m, l) => this.#receive(m, l),
-      onClose: (l) => this.#closedLink(l),
-    };
   }
 
   get isHost() {
     return this.hostId === this.id;
   }
 
-  // ---- hosting ----
-
+  /** Hosts a new game: the server gives it a code (onCode). */
   host() {
-    const now = performance.now();
-    this.hostId = this.id;
-    this.game = new Game();
-    const { name, color } = this.opts.profile();
-    this.game.join(this.id, name, color, now);
-    this.#broadcastState(now);
+    this.net.open(this.id, this.opts.profile().name);
   }
 
-  /** Host: a fresh offer for one joiner, as a signal code for a QR. */
-  async makeInvite() {
-    this.invite?.close();
-    const link = new Link(this.handlers);
-    this.invite = link;
-    const sdp = await link.offer();
-    return toCode('offer', sdp);
+  /** Joins the game with this code (onJoined once the host welcomes us, or onFail). */
+  join(code) {
+    this.net.enter(this.id, code);
   }
-
-  /** Host: the joiner's reply code. Resolves with their id once they are in; rejects after 15 s. */
-  acceptReply(code) {
-    if (!isCode(code, 'answer')) return Promise.reject(new Error('not-reply'));
-    const link = this.invite;
-    if (!link) return Promise.reject(new Error('no-invite'));
-    this.invite = null;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        link.close();
-        reject(new Error('connect'));
-      }, CONNECT_MS);
-      link.onJoin = (id) => {
-        clearTimeout(timer);
-        resolve(id);
-      };
-      link.accept(fromCode(code).sdp).catch((e) => {
-        clearTimeout(timer);
-        reject(e);
-      });
-    });
-  }
-
-  // ---- joining ----
-
-  /** Joiner: answers the host's code; resolves with the reply code to show. */
-  async join(code) {
-    if (!isCode(code, 'offer')) throw new Error('not-invite');
-    this.joinLink?.close();
-    const link = new Link(this.handlers);
-    this.joinLink = link;
-    const sdp = await link.answer(fromCode(code).sdp);
-    return toCode('answer', sdp);
-  }
-
-  // ---- playing ----
 
   /** A player's action (hello, start, lobby, hit, shot): handled here if hosting, else sent to the host. */
   send(msg) {
-    if (msg.t === 'hello') msg = { ...msg, id: this.id };
     if (this.isHost) this.#act(this.id, msg, performance.now());
-    else this.links.get(this.hostId)?.send(msg);
+    else if (this.hostId) this.net.to(this.hostId, msg);
   }
 
   leave() {
     this.closed = true;
     clearInterval(this.timer);
-    this.invite?.close();
-    this.joinLink?.close();
-    for (const { link } of this.meshPending.values()) link.close();
-    for (const l of this.links.values()) {
-      l.peerId = null; // no host takeover for our own leaving
-      l.close();
-    }
-    this.links.clear();
+    this.net.close();
   }
 
-  // ---- links ----
+  // ---- the server's news ----
 
-  #opened(link) {
-    if (link === this.joinLink) {
-      link.send({ t: 'hello', id: this.id, ...this.opts.profile() });
-      return;
-    }
-    if (link.peerId && this.meshPending.get(link.peerId)?.link === link) {
-      this.meshPending.delete(link.peerId);
-      this.links.get(link.peerId)?.close();
-      this.links.set(link.peerId, link);
-    }
-    // the host's invite link waits for the joiner's hello
+  #opened(code) {
+    const now = performance.now();
+    this.code = code;
+    this.hostId = this.id;
+    this.game = new Game();
+    const { name, color } = this.opts.profile();
+    this.game.join(this.id, name, color, now);
+    this.opts.onCode?.(code);
+    this.#broadcastState(now);
   }
 
-  #closedLink(link) {
-    const id = link.peerId;
-    if (!id || this.closed) return;
-    if (this.meshPending.get(id)?.link === link) this.meshPending.delete(id);
-    if (this.links.get(id) !== link) return;
-    this.links.delete(id);
+  #entered(code, members, again) {
+    this.code = code;
+    this.members = new Set(members.filter((id) => id !== this.id));
+    this.opts.onCode?.(code);
+    if (again && this.isHost) {
+      // Back after a drop while hosting: everyone hears our state, and rival hosts settle it.
+      this.#broadcastState(performance.now());
+    } else {
+      // A new player, or back after a drop: the host (whoever it is) answers with welcome.
+      const to = this.hostId && this.members.has(this.hostId) ? this.hostId : '*';
+      this.net.to(to, { t: 'hello', ...this.opts.profile() });
+    }
+  }
+
+  #gone(id) {
+    this.members.delete(id);
+    if (this.closed) return;
     const now = performance.now();
     if (this.isHost) {
       if (this.game.disconnect(id, now)) this.#broadcastState(now);
@@ -175,42 +133,38 @@ export class Room {
     }
   }
 
-  #receive(msg, link) {
-    const now = performance.now();
-    const from = link.peerId;
+  // ---- messages from the other phones ----
+
+  #receive(from, msg, now) {
+    if (!msg || typeof msg !== 'object') return;
     switch (msg.t) {
       case 'hello':
-        if (!this.isHost || typeof msg.id !== 'string') return;
-        if (link.peerId !== msg.id) {
-          const old = this.links.get(msg.id);
-          if (old && old !== link) {
-            old.peerId = null;
-            old.close();
-          }
-          link.peerId = msg.id;
+        if (!this.isHost) return;
+        {
+          const joined = this.game.join(from, msg.name, msg.color, now);
+          if (joined === 'full') return this.net.to(from, { t: 'full' });
+          // Someone already wears that colour: a new player can't join with it.
+          if (joined === 'colour' && !this.game.players.has(from))
+            return this.net.to(from, { t: 'taken' });
         }
-        this.links.set(msg.id, link);
-        if (!this.game.join(msg.id, msg.name, msg.color, now)) {
-          link.send({ t: 'full' });
-          setTimeout(() => link.close(), 500);
-          return;
-        }
-        link.send({ t: 'welcome', host: this.id });
-        link.onJoin?.(msg.id);
-        link.onJoin = null;
+        this.net.to(from, { t: 'welcome', host: this.id });
         this.#broadcastState(now);
         return;
       case 'welcome':
-        if (link !== this.joinLink) return;
-        this.joinLink = null;
-        link.peerId = msg.host;
-        this.links.set(msg.host, link);
-        this.hostId = msg.host;
+        if (msg.host !== from) return;
+        if (this.hostId !== from) {
+          const previous = this.hostId;
+          this.hostId = from;
+          if (previous) this.opts.onHostChange(from, previous);
+        }
         this.lastHostAt = now;
         this.opts.onJoined?.();
         return;
       case 'full':
         this.opts.onFail?.('full');
+        return;
+      case 'taken':
+        this.opts.onFail?.('colour');
         return;
       case 'state':
         this.#receiveState(msg, from, now);
@@ -222,22 +176,14 @@ export class Room {
         return;
       case 'moved':
         // Our host stepped down in favour of another phone.
-        if (from === this.hostId && !this.isHost && this.links.get(msg.host)?.open) {
+        if (from === this.hostId && !this.isHost && this.members.has(msg.host)) {
           this.hostId = msg.host;
           this.lastHostAt = now;
           this.opts.onHostChange(msg.host, from);
         }
         return;
-      case 'sig':
-        if (msg.to !== this.id) {
-          if (this.isHost) this.links.get(msg.to)?.send(msg);
-          return;
-        }
-        if (msg.kind === 'offer') this.#acceptMeshOffer(msg.from, msg.sdp, now);
-        else this.meshPending.get(msg.from)?.link.accept(msg.sdp).catch(() => {});
-        return;
       default:
-        if (this.isHost && from) this.#act(from, msg, now);
+        if (this.isHost) this.#act(from, msg, now);
     }
   }
 
@@ -246,7 +192,7 @@ export class Room {
   #act(from, msg, now) {
     const g = this.game;
     switch (msg.t) {
-      case 'hello':
+      case 'hello': // the host changed its own name or shirt
         if (g.join(from, msg.name, msg.color, now)) this.#broadcastState(now);
         break;
       case 'start':
@@ -272,16 +218,25 @@ export class Room {
   }
 
   #emit(ev) {
-    for (const l of this.links.values()) l.send(ev);
+    this.net.to('*', ev);
     this.opts.onEvent(ev);
   }
 
   #broadcastState(now) {
     const snap = { ...this.game.snapshot(now), host: this.id };
-    for (const l of this.links.values()) l.send(snap);
+    this.net.to('*', snap);
     this.lastBroadcast = now;
     this.state = snap;
     this.opts.onState(snap);
+    // The open games list shows the host's name, whether a match is on, and the shirt colours
+    // worn, so a player sees which games their shirt can join.
+    const { name } = this.opts.profile();
+    const hues = snap.players.filter((p) => p.color).map((p) => Math.round(p.color.h));
+    const listed = `${name}|${snap.phase === 'playing'}|${hues}`;
+    if (listed !== this.listed) {
+      this.listed = listed;
+      this.net.status(name, snap.phase === 'playing', hues);
+    }
   }
 
   // ---- the players' side ----
@@ -291,7 +246,7 @@ export class Room {
   }
 
   #receiveState(snap, from, now) {
-    if (!from || snap.host !== from) return;
+    if (snap.host !== from) return;
     if (this.isHost) {
       // Two hosts. A host the other side marks as left steps down (an old host coming back).
       // Otherwise the earlier seat keeps it, unless this host already took over from that one.
@@ -303,42 +258,37 @@ export class Room {
       ) {
         this.#stepDown(from, now);
       } else {
-        this.links.get(from)?.send({ ...this.game.snapshot(now), host: this.id });
+        this.net.to(from, { ...this.game.snapshot(now), host: this.id });
         return;
       }
     } else if (from !== this.hostId) {
-      // Follow another host only once ours is gone; rival hosts settle it between themselves.
-      if (this.links.get(this.hostId)?.open) return;
+      // Follow another host only once ours is gone or silent; rival hosts settle it themselves.
+      const ours = this.hostId && this.members.has(this.hostId);
+      if (ours && now - this.lastHostAt < HOST_SILENT_MS) return;
       const previous = this.hostId;
       this.hostId = from;
-      this.opts.onHostChange(from, previous);
+      if (previous) this.opts.onHostChange(from, previous);
     }
     this.state = snap;
     this.lastHostAt = now;
     this.opts.onState(snap);
     const me = snap.players.find((p) => p.id === this.id);
-    if (me && !me.connected) this.links.get(from)?.send({ t: 'hello', id: this.id, ...this.opts.profile() });
-    this.#meshUp(snap, now);
+    if (me && !me.connected) this.net.to(from, { t: 'hello', ...this.opts.profile() });
   }
 
   #stepDown(newHost, now) {
     const previous = this.hostId;
     this.game = null;
+    this.listed = '';
     this.hostId = newHost;
     this.lastHostAt = now;
-    for (const [id, l] of this.links) if (id !== newHost) l.send({ t: 'moved', host: newHost });
-    this.links.get(newHost)?.send({ t: 'hello', id: this.id, ...this.opts.profile() });
+    for (const id of this.members) if (id !== newHost) this.net.to(id, { t: 'moved', host: newHost });
+    this.net.to(newHost, { t: 'hello', ...this.opts.profile() });
     this.opts.onHostChange(newHost, previous);
   }
 
   #hostLost(now) {
     const gone = this.hostId;
-    const old = this.links.get(gone);
-    if (old) {
-      this.links.delete(gone);
-      old.peerId = null;
-      old.close();
-    }
     if (!this.state) {
       this.hostId = null;
       this.opts.onFail?.('lost');
@@ -347,12 +297,12 @@ export class Room {
     const next = chooseHost(this.state.players, {
       gone,
       me: this.id,
-      linked: (id) => !!this.links.get(id)?.open,
+      linked: (id) => this.members.has(id),
     });
     if (next === this.id) {
       this.game = Game.restore(this.state, now);
       for (const p of this.game.players.values()) {
-        if (p.id !== this.id && !this.links.get(p.id)?.open) this.game.disconnect(p.id, now);
+        if (p.id !== this.id && !this.members.has(p.id)) this.game.disconnect(p.id, now);
       }
       const { name, color } = this.opts.profile();
       this.game.join(this.id, name, color, now);
@@ -365,56 +315,13 @@ export class Room {
     this.opts.onHostChange(this.hostId, gone);
   }
 
-  /** Links this phone to players it has no link to yet; the later seat makes the offer. */
-  #meshUp(snap, now) {
-    const mySeat = this.#seat(this.id, snap);
-    for (const p of snap.players) {
-      if (p.id === this.id || p.id === this.hostId || !p.connected) continue;
-      if (this.links.has(p.id) || this.meshPending.has(p.id)) continue;
-      if (mySeat > p.seat) this.#startMesh(p.id, now);
-    }
-  }
-
-  async #startMesh(peer, now) {
-    const link = new Link(this.handlers);
-    link.peerId = peer;
-    this.meshPending.set(peer, { link, at: now });
-    try {
-      const sdp = await link.offer();
-      this.links.get(this.hostId)?.send({ t: 'sig', to: peer, from: this.id, kind: 'offer', sdp });
-    } catch {
-      link.close();
-    }
-  }
-
-  async #acceptMeshOffer(from, sdp, now) {
-    this.meshPending.get(from)?.link.close();
-    const link = new Link(this.handlers);
-    link.peerId = from;
-    this.meshPending.set(from, { link, at: now });
-    try {
-      const answer = await link.answer(sdp);
-      const via = this.isHost ? this.links.get(from) : this.links.get(this.hostId);
-      via?.send({ t: 'sig', to: from, from: this.id, kind: 'answer', sdp: answer });
-    } catch {
-      link.close();
-    }
-  }
-
   #tick() {
     const now = performance.now();
     if (this.isHost) {
       const changed = this.game.tick(now);
       if (changed || now - this.lastBroadcast >= HEARTBEAT_MS) this.#broadcastState(now);
-    } else if (this.hostId && now - this.lastHostAt > HOST_SILENT_MS) {
+    } else if (this.hostId && this.state && now - this.lastHostAt > HOST_SILENT_MS) {
       this.#hostLost(now);
-    }
-    for (const [peer, { link, at }] of this.meshPending) {
-      if (now - at > MESH_RETRY_MS) {
-        this.meshPending.delete(peer);
-        link.peerId = null;
-        link.close();
-      }
     }
   }
 }
