@@ -96,7 +96,7 @@ test('host, join with the code, and every phone has the same lobby', async () =>
     const ana = phone('ana', 'Ana', 0);
     ana.room.host();
     await until(() => ana.code);
-    assert.deepEqual(rooms.list(), [{ name: 'Ana', players: 1, playing: false }]);
+    assert.deepEqual(rooms.list(), [{ name: 'Ana', players: 1, playing: false, hues: [0] }]);
     const bor = phone('bor', 'Bor', 220);
     bor.room.join(ana.code);
     await until(() => bor.state?.players.length === 2);
@@ -106,6 +106,13 @@ test('host, join with the code, and every phone has the same lobby', async () =>
     wrong.room.join('0000');
     await until(() => wrong.fails.length);
     assert.equal(wrong.fails[0], 'code');
+    await until(() => rooms.list()[0].hues.length === 2);
+    assert.deepEqual(rooms.list()[0].hues, [0, 220], 'the list shows the colours worn');
+    const red = phone('ron', 'Ron', 8); // a red close to Ana's
+    red.room.join(ana.code);
+    await until(() => red.fails.length);
+    assert.equal(red.fails[0], 'colour', 'a colour worn in the game is refused');
+    assert.equal(ana.state.players.length, 2);
   } finally {
     done();
   }

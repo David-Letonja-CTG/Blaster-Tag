@@ -8,6 +8,7 @@
 
 - [x] 2.1 `net/relay.js`: one WebSocket with reconnect; `net/room.js` over it (host takeover on `gone`, reconnect re-enter); link, signal, QR code and libraries removed
 - [x] 2.2 Start screen: name, shirt, Online play, Target practice; the Online play screen: Host game, open games list (refresh, empty and offline states), code entry, join by code
+- [x] 2.5 Each colour once per game: the list marks games where my colour is taken, the host refuses a joiner in a worn colour, the lobby's shirt change greys worn colours
 - [x] 2.3 Lobby: the code, Share (share sheet or copy), `?join=` links
 - [x] 2.4 Messages: wrong code, full, too many tries, reconnecting, matches need internet
 

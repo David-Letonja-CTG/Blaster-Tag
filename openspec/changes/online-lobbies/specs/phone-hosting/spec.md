@@ -43,7 +43,7 @@ When the host's phone disconnects, or nothing is heard from it for 4 s, the rema
 ## ADDED Requirements
 
 ### Requirement: Open games
-The Online play screen SHALL list the games being hosted right now, on any network: each with its name (the host's name), its number of players, and whether a match is on, newest first. The list SHALL refresh by itself every few seconds while that screen shows. The list SHALL NOT show the games' codes. When there are none, it SHALL say so and suggest hosting. When the phone can't reach the game's server, it SHALL say that matches need internet.
+The Online play screen SHALL list the games being hosted right now, on any network: each with its name (the host's name), its number of players, and whether a match is on, newest first. The list SHALL refresh by itself every few seconds while that screen shows. The list SHALL NOT show the games' codes. A game where someone already wears the player's shirt colour SHALL be marked as such and SHALL NOT be chosen. When there are none, it SHALL say so and suggest hosting. When the phone can't reach the game's server, it SHALL say that matches need internet.
 
 #### Scenario: A game appears
 - **WHEN** a player in another room taps Host game
@@ -53,12 +53,16 @@ The Online play screen SHALL list the games being hosted right now, on any netwo
 - **WHEN** a hosted game starts a match
 - **THEN** its entry in the list says a match is on, and it can still be joined
 
+#### Scenario: My colour is taken
+- **WHEN** a player in a blue shirt looks at a game where someone wears blue
+- **THEN** its entry says their colour is taken, and tapping it says why instead of asking for the code
+
 #### Scenario: Nobody hosts
 - **WHEN** no game is open
 - **THEN** the list says there are no games yet and suggests hosting one
 
 ### Requirement: Joining with a code
-Tapping a game in the list SHALL ask for its 4-digit code. A player SHALL also be able to type a code without choosing from the list. A right code SHALL put the player in that game's lobby, or in its running match where they start out waiting to respawn. A wrong code SHALL say so and let them try again. After 20 wrong codes within a minute from one network address, the server SHALL refuse more tries from it for the rest of that minute. A game SHALL hold at most 8 players. Joining SHALL need a name and a shirt colour.
+Tapping a game in the list SHALL ask for its 4-digit code. A player SHALL also be able to type a code without choosing from the list. A right code SHALL put the player in that game's lobby, or in its running match where they start out waiting to respawn. A wrong code SHALL say so and let them try again. After 20 wrong codes within a minute from one network address, the server SHALL refuse more tries from it for the rest of that minute. A game SHALL hold at most 8 players. Joining SHALL need a name and a shirt colour, and each colour SHALL play once per game: the host's phone SHALL refuse a new player whose colour matches one already in the game (the same preset, or a scanned colour within 20° of hue), and the player SHALL be told to change shirt. The 8 preset colours SHALL all count as different.
 
 #### Scenario: The right code
 - **WHEN** a player on mobile data taps a game on the list and types its code
@@ -71,6 +75,10 @@ Tapping a game in the list SHALL ask for its 4-digit code. A player SHALL also b
 #### Scenario: Joining a running match
 - **WHEN** a player joins with the code while a match is on
 - **THEN** they enter the match waiting to respawn, as a late joiner
+
+#### Scenario: The same colour
+- **WHEN** a player in a red shirt types the code of a game where someone wears red
+- **THEN** the phone says each colour plays once per game, and they are not in the game
 
 #### Scenario: Guessing
 - **WHEN** a phone tries 21 wrong codes within a minute

@@ -20,6 +20,8 @@
    - **Share** in the lobby (and on the results) sends a link instead: opening it joins at once
      for a player who has set a name and shirt; otherwise it asks for them first, then fills in the
      code.
+   - **Each colour plays once per game.** A game where someone already wears your colour shows
+     "your colour is taken" and can't be joined: change shirt, or host your own.
    - Every player's lobby shows the code, so anyone can invite more. Up to 8 players.
 4. With 2 or more in the lobby, anyone picks the eliminations to win (3, 5, 10 or 15) and taps
    **Start match**.

@@ -1,4 +1,4 @@
-import { PRESETS, aimAt, hsvToCss, sampleShirt, tooSimilar } from './color.js';
+import { PRESETS, aimAt, hsvToCss, sameColour, sampleShirt, tooSimilar } from './color.js';
 import { sfx, unlockAudio } from './sound.js';
 import { Room } from './net/room.js';
 import { RULES } from './game.js';
@@ -25,6 +25,7 @@ const FAILS = {
   'server-full': 'The server is full right now. Try again in a minute.',
   offline: OFFLINE,
   lost: 'Lost the game: nobody is hosting it any more.',
+  colour: 'Someone in that game already wears your shirt colour. Each colour plays once per game: go Back to change your shirt.',
   bad: 'Something went wrong. Try again.',
 };
 
@@ -196,9 +197,17 @@ function renderJoin() {
       sw.append(b);
     }
   }
-  [...sw.children].forEach((b, i) =>
-    b.classList.toggle('on', !!chosenColor && chosenColor.name === PRESETS[i].name),
-  );
+  // Changing shirt in a game: colours other players wear are not on offer.
+  const wornBy = (c) =>
+    editing && state ? state.players.find((o) => o.id !== myId && sameColour(o.color, c)) : null;
+  [...sw.children].forEach((b, i) => {
+    const owner = wornBy(PRESETS[i]);
+    b.classList.toggle('on', !!chosenColor && chosenColor.name === PRESETS[i].name);
+    b.classList.toggle('taken', !!owner);
+    b.disabled = !!owner;
+    b.textContent = owner ? `${PRESETS[i].name} · ${owner.name}` : PRESETS[i].name;
+  });
+  const clash = wornBy(chosenColor);
   $('chosenDot').style.background = chosenColor ? hsvToCss(chosenColor) : '#333';
   $('chosenText').textContent = chosenColor
     ? chosenColor.name
@@ -209,7 +218,9 @@ function renderJoin() {
   $('practiceBtn').hidden = editing;
   $('saveBtn').hidden = !editing;
   $('inviteNote').hidden = editing || !$('inviteNote').textContent;
-  for (const b of ['onlineBtn', 'saveBtn']) $(b).disabled = !chosenColor;
+  $('onlineBtn').disabled = !chosenColor;
+  $('saveBtn').disabled = !chosenColor || !!clash;
+  if (clash) $('chosenText').textContent = `${clash.name} already wears this colour`;
   $('onlineBtn').textContent = chosenColor ? 'Online play' : 'Online play · pick your shirt first';
 }
 
@@ -341,12 +352,23 @@ function renderGames(games) {
   list.replaceChildren(
     ...games.map((g) => {
       const li = document.createElement('li');
+      // Each colour plays once per game: a game where my shirt's colour is worn can't be joined.
+      const taken = (g.hues ?? []).some((h) => sameColour({ h }, chosenColor));
+      li.classList.toggle('taken', taken);
       li.append(
         text(`${g.name}'s game`, 'grow'),
         ...(g.playing ? [text('MATCH ON', 'live')] : []),
-        text(`${g.players} ${g.players === 1 ? 'player' : 'players'}`, 'meta'),
+        text(
+          taken ? 'your colour is taken' : `${g.players} ${g.players === 1 ? 'player' : 'players'}`,
+          'meta',
+        ),
       );
-      li.onclick = () => askCode(g.name);
+      li.onclick = () => {
+        $('joinErr').hidden = !taken;
+        if (taken)
+          $('joinErr').textContent = `Someone in ${g.name}'s game already wears your shirt colour.`;
+        else askCode(g.name);
+      };
       return li;
     }),
   );

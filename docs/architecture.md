@@ -8,7 +8,7 @@ none of them: one phone hosts the match and runs the rules (D3), and the others 
 flowchart TB
   subgraph server["The game's server (one container)"]
     files["the game's files"]
-    list["/api/lobbies<br/>open games: name, players, playing"]
+    list["/api/lobbies<br/>open games: name, players, playing, colours worn"]
     rooms["/rooms WebSocket<br/>rooms by 4-digit code, relayed unread"]
   end
   ana["Ana · host<br/>runs Game, sends state"]
@@ -79,8 +79,11 @@ sequenceDiagram
 
 - **Codes:** 4 digits, unique among open rooms, chosen by the server. A room lives while it has a
   member, and 60 s after its last one leaves, so a host can come back to it.
-- **The list** shows each room's host name, its player count, and whether a match is on. Never the
-  code.
+- **The list** shows each room's host name, its player count, whether a match is on, and the hues
+  of the shirts worn (from the host's `status`), so a phone can mark games where its colour is
+  taken. Never the code.
+- **Each colour once:** the host's `Game.join` refuses a new player whose shirt is within 20° of
+  hue of one in the game, and answers `taken`.
 - **Wrong codes:** 20 a minute from one address, then `busy` for the rest of the minute.
 - **Limits:** 8 players a room, 200 rooms, 30 listed, 16 KB a message, 60 messages a second.
 - **Messages** are the same as between phones before: `hello`, `welcome`, `state`, `hit`,

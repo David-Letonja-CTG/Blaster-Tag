@@ -211,6 +211,11 @@ try {
   check(true, 'the host lists 3 players');
   await bor.page.waitForFunction(() => window.__bt.state?.players.length === 3);
   check((await cid.page.textContent('#lobbyCode')) === code, 'every lobby shows the same code');
+  await bor.page.click('#changeShirt');
+  const red = bor.page.locator('.swatch', { hasText: 'Red' });
+  check((await red.isDisabled()) && /Ana/.test(await red.textContent()), "changing shirt, Ana's red is greyed out with her name");
+  await bor.page.click('#saveBtn');
+  await bor.page.waitForSelector('#lobby:not([hidden])');
   await shot(bor, 'lobby.png');
 
   step('a match to 5; Ana, facing east, hits Bor, who faces north');
@@ -252,13 +257,26 @@ try {
   await bor.page.waitForTimeout(100);
   await shot(bor, 'hit-from-left.png');
 
-  step('Dan joins the running match from the list');
-  const dan = await phone('Dan', 'Yellow', [128, 128, 128]); // sees a grey wall
+  step("Dan, in Bor's blue, can't join; in yellow he joins the running match from the list");
+  const dan = await phone('Dan', 'Blue', [128, 128, 128]); // sees a grey wall
   phones.push(dan);
   await dan.page.click('#onlineBtn');
-  await dan.page.waitForSelector("#games li:has-text(\"Ana's game\")", { timeout: 10000 });
-  const entry = await dan.page.textContent("#games li:has-text(\"Ana's game\")");
-  check(/MATCH ON/.test(entry) && /3 players/.test(entry), 'the list shows the match is on, with 3 players');
+  const anasGame = "#games li:has-text(\"Ana's game\")";
+  await dan.page.waitForSelector(anasGame, { timeout: 10000 });
+  check(/your colour is taken/.test(await dan.page.textContent(anasGame)), 'the list says his colour is taken there');
+  await dan.page.click(anasGame);
+  check(/already wears your shirt colour/.test(await dan.page.textContent('#joinErr')), 'tapping it says why');
+  await dan.page.fill('#codeInput', code);
+  await dan.page.click('#joinBtn');
+  await dan.page.waitForFunction(() => /Each colour plays once/.test(document.getElementById('joinErr').textContent));
+  check(true, 'joining with the code is refused too');
+  await shot(dan, 'colour-taken.png');
+  await dan.page.click('#onlineBack');
+  await dan.page.click('.swatch:has-text("Yellow")');
+  await dan.page.click('#onlineBtn');
+  await dan.page.waitForFunction(() => !/taken/.test(document.getElementById('games').textContent));
+  const entry = await dan.page.textContent(anasGame);
+  check(/MATCH ON/.test(entry) && /3 players/.test(entry), 'in yellow, the list shows the match is on, with 3 players');
   await dan.page.locator('#games li', { hasText: "Ana's game" }).click();
   await dan.page.fill('#codeInput', code);
   await dan.page.click('#joinBtn');

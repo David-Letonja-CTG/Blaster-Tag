@@ -31,7 +31,7 @@ like an app; target practice works offline.
    4 hits eliminate a player, and they're back 6 seconds later.
 
 **Tips:**
-- Use clearly different shirt colours. The lobby warns when two look alike.
+- Each colour plays once per game, and the lobby warns when two look alike.
 - Black, white and grey shirts don't work.
 - Avoid backgrounds the same colour as a shirt.
 - Matches need internet on every phone; a weak spot only pauses that phone until it reconnects.

@@ -2031,3 +2031,12 @@ input:focus {
   color: var(--neon);
   text-shadow: 0 0 10px #35f0ff88;
 }
+/* A colour already worn in the game (spec: phone-hosting): shown, but not on offer. */
+.swatch.taken,
+.games li.taken {
+  opacity: 0.4;
+  filter: grayscale(0.7);
+}
+.games li.taken .meta {
+  color: var(--hot);
+}

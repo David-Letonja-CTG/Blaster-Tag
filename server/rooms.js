@@ -105,13 +105,20 @@ export class Rooms {
   }
 
   /** What the list shows about a game, as its host reports it. */
-  status(conn, { name, playing }) {
+  status(conn, { name, playing, hues }) {
     const me = this.conns.get(conn);
     const room = me && this.rooms.get(me.code);
     if (!room) return;
     const clean = cleanName(name);
     if (clean) room.name = clean;
     room.playing = !!playing;
+    // The hues of the shirts worn, so the list can show where a colour is taken.
+    room.hues = Array.isArray(hues)
+      ? hues
+          .filter((h) => Number.isFinite(h))
+          .slice(0, LIMITS.players)
+          .map((h) => Math.round(((h % 360) + 360) % 360))
+      : [];
   }
 
   /** The connection is gone (closed, or left the game): the others hear `gone`. */
@@ -132,7 +139,7 @@ export class Rooms {
       .filter((r) => r.members.size > 0)
       .sort((a, b) => b.openedAt - a.openedAt)
       .slice(0, LIMITS.listed)
-      .map((r) => ({ name: r.name, players: r.members.size, playing: r.playing }));
+      .map((r) => ({ name: r.name, players: r.members.size, playing: r.playing, hues: r.hues ?? [] }));
   }
 
   /** Closes games empty for longer than the grace, and forgets old wrong-code counts. */

@@ -140,9 +140,12 @@ export class Room {
     switch (msg.t) {
       case 'hello':
         if (!this.isHost) return;
-        if (!this.game.join(from, msg.name, msg.color, now)) {
-          this.net.to(from, { t: 'full' });
-          return;
+        {
+          const joined = this.game.join(from, msg.name, msg.color, now);
+          if (joined === 'full') return this.net.to(from, { t: 'full' });
+          // Someone already wears that colour: a new player can't join with it.
+          if (joined === 'colour' && !this.game.players.has(from))
+            return this.net.to(from, { t: 'taken' });
         }
         this.net.to(from, { t: 'welcome', host: this.id });
         this.#broadcastState(now);
@@ -159,6 +162,9 @@ export class Room {
         return;
       case 'full':
         this.opts.onFail?.('full');
+        return;
+      case 'taken':
+        this.opts.onFail?.('colour');
         return;
       case 'state':
         this.#receiveState(msg, from, now);
@@ -222,12 +228,14 @@ export class Room {
     this.lastBroadcast = now;
     this.state = snap;
     this.opts.onState(snap);
-    // The open games list shows the host's name and whether a match is on.
+    // The open games list shows the host's name, whether a match is on, and the shirt colours
+    // worn, so a player sees which games their shirt can join.
     const { name } = this.opts.profile();
-    const listed = `${name}|${snap.phase === 'playing'}`;
+    const hues = snap.players.filter((p) => p.color).map((p) => Math.round(p.color.h));
+    const listed = `${name}|${snap.phase === 'playing'}|${hues}`;
     if (listed !== this.listed) {
       this.listed = listed;
-      this.net.status(name, snap.phase === 'playing');
+      this.net.status(name, snap.phase === 'playing', hues);
     }
   }
 

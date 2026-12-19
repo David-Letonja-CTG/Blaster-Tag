@@ -19,7 +19,7 @@ test('hosting gives a 4-digit code and lists the game without it', () => {
   const ana = conn();
   rooms.open(ana, { id: 'ana', name: 'Ana' });
   assert.match(ana.last().code, /^\d{4}$/);
-  assert.deepEqual(rooms.list(), [{ name: 'Ana', players: 1, playing: false }]);
+  assert.deepEqual(rooms.list(), [{ name: 'Ana', players: 1, playing: false, hues: [] }]);
 });
 
 test('codes are unique among open games', () => {
@@ -137,8 +137,8 @@ test("the host's status names the game and says when a match is on", () => {
   const { rooms, conn } = setup();
   const ana = conn();
   rooms.open(ana, { id: 'ana', name: 'Ana' });
-  rooms.status(ana, { name: 'Bor', playing: true });
-  assert.deepEqual(rooms.list(), [{ name: 'Bor', players: 1, playing: true }]);
+  rooms.status(ana, { name: 'Bor', playing: true, hues: [355, 'x', 580, -140, null] });
+  assert.deepEqual(rooms.list(), [{ name: 'Bor', players: 1, playing: true, hues: [355, 220, 220] }]);
 });
 
 test('bad ids and names are refused or cleaned', () => {

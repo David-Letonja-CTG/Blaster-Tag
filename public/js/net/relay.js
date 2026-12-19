@@ -55,8 +55,8 @@ export class Relay {
   }
 
   /** What the open games list shows about this game (sent by its host). */
-  status(name, playing) {
-    this.#send({ t: 'status', name, playing });
+  status(name, playing, hues) {
+    this.#send({ t: 'status', name, playing, hues });
   }
 
   close() {

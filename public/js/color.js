@@ -54,6 +54,13 @@ export function hueDistance(a, b) {
   return d > 180 ? 360 - d : d;
 }
 
+/** Two shirts this close in hue are the same colour: a game holds each colour once (spec: phone-hosting). */
+export const SAME_HUE = HUE_TOLERANCE;
+
+export function sameColour(a, b) {
+  return !!a && !!b && hueDistance(a.h, b.h) < SAME_HUE;
+}
+
 export function tooSimilar(a, b) {
   return !!a && !!b && hueDistance(a.h, b.h) < SIMILAR_HUE;
 }

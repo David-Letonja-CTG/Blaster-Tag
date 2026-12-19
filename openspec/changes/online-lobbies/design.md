@@ -137,6 +137,15 @@ other game:
   forwards from the old address. A copy installed from it keeps its old offline game until it is
   removed, so the owner installs the game again from the new address.
 
+### Each colour once per game
+
+Two players in the same colour can't be told apart, so a game holds each colour once: the same
+preset, or a scanned colour within 20° of hue (the hit tolerance). The 8 presets are 30° or more
+apart, so they all fit in one game; the lobby still warns when two look alike (within 35°). The
+host's `status` gives the server the hues worn, and the list shows a game where a player's colour
+is taken as not joinable. The host's `Game.join` is the rule: it refuses a new player in a worn
+colour (`taken`), and a returning player who asks for a worn colour keeps their own.
+
 ### Players leaving a match
 
 The server's `gone` reaches the host at once, so the host's `Game` knows how many players are

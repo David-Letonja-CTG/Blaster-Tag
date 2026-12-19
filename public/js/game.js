@@ -1,6 +1,7 @@
 // The match rules. Pure: no network, no timers. The hosting phone feeds it the time (`now`, ms)
 // and sends `snapshot()` to everyone whenever a call reports a change (D3). A new host rebuilds
 // the match from the last snapshot with `Game.restore` (spec: phone-hosting / the host leaving).
+import { sameColour } from './color.js';
 
 export const RULES = {
   maxHp: 100,
@@ -55,10 +56,18 @@ export class Game {
     return g;
   }
 
+  /**
+   * Adds a player, or updates a returning one. Returns true, 'full', or 'colour' when another
+   * player already wears that colour: a new player is then refused, and a returning one keeps
+   * their old colour (spec: phone-hosting, Joining with a code).
+   */
   join(id, name, color, now) {
     let p = this.players.get(id);
+    const c = cleanColor(color);
+    const taken = !!c && [...this.players.values()].some((o) => o.id !== id && sameColour(o.color, c));
     if (!p) {
-      if (this.players.size >= MAX_PLAYERS) return false;
+      if (this.players.size >= MAX_PLAYERS) return 'full';
+      if (taken) return 'colour';
       p = {
         id,
         seat: this.nextSeat++,
@@ -81,9 +90,9 @@ export class Game {
       }
     }
     p.name = cleanName(name);
-    p.color = cleanColor(color);
+    if (!taken) p.color = c;
     p.connected = true;
-    return true;
+    return taken ? 'colour' : true;
   }
 
   setColor(id, color) {
