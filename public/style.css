@@ -942,6 +942,11 @@ input:focus {
   background: none;
   z-index: 1;
 }
+/* A menu taller than the screen scrolls; its items never shrink to fit. Buttons clip their
+   overflow, so a shrunk button would cut its text (seen in landscape on iPhone). */
+.menu > * {
+  flex-shrink: 0;
+}
 
 /* ---- logo and headings ---- */
 .logo {

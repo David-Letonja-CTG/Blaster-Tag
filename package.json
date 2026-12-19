@@ -1,6 +1,6 @@
 {
   "name": "blaster-tag",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Camera laser tag for phones: shoot shirt colours with blasters; open games joined by code",
   "scripts": {
     "dev": "node server/index.mjs --dev",
