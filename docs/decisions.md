@@ -94,8 +94,7 @@ it. One container serves the game, the open games and the rooms at one https add
 owner's VM behind the host stack's Caddy (`docs/hosting.md`).
 - **Releases:** publishing a GitHub Release deploys it, after CI passed for its commit. Merging to
   `main` only runs CI.
-- **The old address:** GitHub Pages gets one last page that forwards to the new address and a
-  service worker that clears the old offline copy.
+- **The old address:** GitHub Pages is turned off; the owner didn't need it to forward.
 - **Development:** `npm run dev` runs the same server over https with a self-signed certificate,
   serving `public/` directly.
 

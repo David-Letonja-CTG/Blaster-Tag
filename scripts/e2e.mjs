@@ -1,7 +1,9 @@
-// End-to-end match on three "phones" (headless Chromium with fake cameras) through the game's own
-// server, started here in development mode: Ana hosts, Bor finds her game in the open games list
-// and joins with its code, Cid joins with a shared link, Ana shoots Bor, then Ana's phone dies and
-// the match goes on under Bor (spec: phone-hosting).
+// End-to-end match on four "phones" (headless Chromium with fake cameras) through the game's own
+// server, started here in development mode (spec: phone-hosting, match):
+// - Ana hosts, Bor finds her game in the open games list and joins with its code, Cid joins with a
+//   shared link, and Ana shoots Bor. Dan joins the running match from the list.
+// - Ana's phone dies and the match goes on under Bor; Dan leaves and the last two play on.
+// - Cid leaves too: Bor, alone, sees the countdown, and the match stops back to the lobby.
 //
 //   npm run e2e            (SHOTS=dir to keep screenshots)
 import fs from 'node:fs';
@@ -240,9 +242,23 @@ try {
   await bor.page.waitForTimeout(100);
   await shot(bor, 'hit-from-left.png');
 
+  step('Dan joins the running match from the list');
+  const dan = await phone('Dan', 'Yellow', [128, 128, 128]); // sees a grey wall
+  phones.push(dan);
+  await dan.page.waitForSelector("#games li:has-text(\"Ana's game\")", { timeout: 10000 });
+  const entry = await dan.page.textContent("#games li:has-text(\"Ana's game\")");
+  check(/MATCH ON/.test(entry) && /3 players/.test(entry), 'the list shows the match is on, with 3 players');
+  await dan.page.locator('#games li', { hasText: "Ana's game" }).click();
+  await dan.page.fill('#codeInput', code);
+  await dan.page.click('#joinBtn');
+  await dan.page.waitForSelector('#play:not([hidden])', { timeout: 10000 });
+  check(await dan.page.isVisible('#dead'), 'Dan enters the match waiting to respawn');
+  await ana.page.waitForFunction(() => window.__bt.state.players.length === 4);
+  check(true, 'the host lists 4 players');
+
   step("Ana's phone dies mid-match");
   await ana.browser.close();
-  phones.shift();
+  phones.splice(phones.indexOf(ana), 1);
   const t0 = Date.now();
   await bor.page.waitForFunction((id) => window.__bt.state?.host === id, bor.id, { timeout: 12000 });
   await cid.page.waitForFunction((id) => window.__bt.state?.host === id, bor.id, { timeout: 12000 });
@@ -256,6 +272,18 @@ try {
   check((await bt(bor, () => window.__bt.state.phase)) === 'playing', 'still playing');
   await shot(cid, 'takeover.png');
 
+  step('Dan leaves: of three players, two play on');
+  await dan.browser.close();
+  phones.splice(phones.indexOf(dan), 1);
+  await bor.page.waitForFunction(
+    (id) => window.__bt.state.players.find((p) => p.id === id)?.connected === false,
+    dan.id,
+    { timeout: 10000 },
+  );
+  await bor.page.waitForTimeout(2000);
+  check((await bt(bor, () => window.__bt.state.phase)) === 'playing', 'still playing');
+  check((await bt(cid, () => window.__bt.state.stopsIn)) === 0, 'no countdown with two left');
+
   step('Cid finishes Bor under the new host');
   await cid.page.waitForSelector('#crosshair.locked');
   await fire(cid, 2);
@@ -266,21 +294,20 @@ try {
   );
   await shot(bor, 'eliminated.png');
 
-  if (shots) {
-    // Screenshots only: Cid's claims finish the match, to show the results screen.
-    step('screenshots: Cid plays the match out');
-    for (let t = Date.now(); Date.now() - t < 60000; ) {
-      const phase = await cid.page.evaluate((target) => {
-        if (window.__bt.state.phase === 'playing') window.__bt.room.send({ t: 'hit', target });
-        return window.__bt.state.phase;
-      }, bor.id);
-      if (phase !== 'playing') break;
-      await cid.page.waitForTimeout(300);
-    }
-    await cid.page.waitForSelector('#over:not([hidden])');
-    await cid.page.waitForTimeout(500);
-    await shot(cid, 'results.png');
-  }
+  step('Cid leaves too: alone, Bor sees the match stop');
+  await cid.browser.close();
+  phones.splice(phones.indexOf(cid), 1);
+  const t1 = Date.now();
+  await bor.page.waitForFunction(() => /stopping in/.test(document.getElementById('goal').textContent), null, {
+    timeout: 10000,
+  });
+  check(await bor.page.isVisible('#deadAlone'), 'Bor sees the countdown, also while eliminated');
+  await shot(bor, 'alone.png');
+  await bor.page.waitForSelector('#lobby:not([hidden])', { timeout: 15000 });
+  check(/match stopped/.test(await bor.page.textContent('#notice')), 'the match stops back to the lobby, and says why');
+  check(Date.now() - t1 >= 9000, `after the 10 s wait (${((Date.now() - t1) / 1000).toFixed(1)} s)`);
+  check(await bor.page.isDisabled('#startBtn'), 'alone, Bor cannot start another match');
+
   console.log('\nE2E PASSED');
 } catch (e) {
   console.error(`\n${e.stack || e}`);

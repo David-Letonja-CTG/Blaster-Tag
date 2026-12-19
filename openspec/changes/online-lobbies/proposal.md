@@ -10,9 +10,11 @@ host shares, and start as soon as two are in.
 
 - **A game server of its own** (a small Node service) serves the game and its rooms, on the
   owner's VM next to their other services. It never runs match rules: the host's phone still does
-  (D3). **BREAKING:** GitHub Pages stops serving the game; its address forwards to the new one.
+  (D3). **BREAKING:** GitHub Pages is turned off.
 - **Open games:** the start screen lists the games being hosted right now (the host's name, the
   number of players, whether a match is on), on any network.
+- **Players leaving:** a match left with one player stops after 10 s, back to the lobby; with
+  three or more, the others play on. Players can still join a running match, up to 8.
 - **Joining with a code:** each hosted game has a 4-digit code, shown big in the host's lobby.
   Tapping a game in the list asks for its code. **Share** sends a link that opens the game and joins
   with the code.

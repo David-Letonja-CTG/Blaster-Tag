@@ -2024,3 +2024,12 @@ input:focus {
 .gameCode .btn {
   width: auto;
 }
+.deadAlone {
+  margin-top: 18px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--neon);
+  text-shadow: 0 0 10px #35f0ff88;
+}

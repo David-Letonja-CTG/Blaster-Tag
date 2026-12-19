@@ -53,11 +53,9 @@ The VM pulls the image from ghcr.io with the workflow's own token, so the image 
 
 ## The old address
 
-Until 0.3.0 the game was on GitHub Pages. After the first release is live, run **Actions →
-Forward the old address** once: it replaces the Pages copy with `forwarder/`, a page that forwards
-to `SERVER_ADDRESS` (keeping a `?join=` code) and a service worker that empties the old offline
-copy and moves open pages over. Phones that installed the old address should install the game again
-from the new one.
+Until 0.3.0 the game was on GitHub Pages. Once the first release was live, Pages was turned off,
+with nothing forwarding from it. A phone that installed the old address keeps that old offline copy
+until it is removed: install the game again from the new address.
 
 ## Checking a server
 

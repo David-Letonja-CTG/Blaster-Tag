@@ -110,3 +110,61 @@ test('a new host restores the match from a snapshot with its own clock', () => {
   assert.equal(r.join('dddddddd', 'Dan', RED, later), true);
   assert.equal(r.players.get('dddddddd').seat, 3, 'new seats continue after the restored ones');
 });
+
+test('a match of two stops when one player leaves and does not come back', () => {
+  const g = twoPlayers();
+  g.start(5, 0);
+  g.hit('aaaaaaaa', 'bbbbbbbb', RULES.protectMs);
+  g.disconnect('bbbbbbbb', 5000);
+  assert.equal(g.tick(5000), true, 'the countdown starts');
+  assert.equal(g.snapshot(5000).stopsIn, RULES.aloneStopMs);
+  g.tick(5000 + RULES.aloneStopMs - 1);
+  assert.equal(g.phase, 'playing', 'still playing during the wait');
+  assert.equal(g.tick(5000 + RULES.aloneStopMs), true);
+  assert.equal(g.phase, 'lobby');
+  const snap = g.snapshot(5000 + RULES.aloneStopMs);
+  assert.equal(snap.stopped, true, 'the phones can say why');
+  assert.equal(snap.stopsIn, 0);
+  assert.ok(snap.players.every((p) => p.hp === RULES.maxHp));
+  g.join('bbbbbbbb', 'Bor', BLUE, 20000);
+  assert.equal(g.start(5, 20000), true, 'a new match can start once someone joins');
+  assert.equal(g.snapshot(20000).stopped, false);
+});
+
+test('a player who comes back within the wait keeps the match going', () => {
+  const g = twoPlayers();
+  g.start(5, 0);
+  g.hit('aaaaaaaa', 'bbbbbbbb', RULES.protectMs);
+  g.disconnect('bbbbbbbb', 5000);
+  g.tick(5000);
+  g.join('bbbbbbbb', 'Bor', BLUE, 9000);
+  g.tick(9000);
+  assert.equal(g.snapshot(9000).stopsIn, 0, 'the countdown is gone');
+  g.tick(5000 + RULES.aloneStopMs + 1);
+  assert.equal(g.phase, 'playing');
+  assert.equal(g.players.get('bbbbbbbb').hp, 75, 'health and scores kept');
+});
+
+test('a match of three goes on when one player leaves', () => {
+  const g = twoPlayers();
+  g.join('cccccccc', 'Cid', { h: 120, s: 0.8, v: 0.6 }, 0);
+  g.start(5, 0);
+  g.disconnect('cccccccc', 5000);
+  g.tick(5000);
+  assert.equal(g.snapshot(5000).stopsIn, 0, 'no countdown with two left');
+  g.tick(60000);
+  assert.equal(g.phase, 'playing');
+  assert.ok(g.hit('aaaaaaaa', 'bbbbbbbb', 60000), 'the two still play');
+});
+
+test('a new host restores a match of one and stops it after the wait', () => {
+  const g = twoPlayers();
+  g.start(5, 0);
+  const snap = g.snapshot(1000);
+  const h = Game.restore(snap, 50000);
+  h.disconnect('aaaaaaaa', 50000); // the old host is gone
+  h.tick(50000);
+  assert.equal(h.phase, 'playing');
+  h.tick(50000 + RULES.aloneStopMs);
+  assert.equal(h.phase, 'lobby');
+});

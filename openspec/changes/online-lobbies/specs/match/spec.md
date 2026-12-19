@@ -16,7 +16,7 @@ The lobby SHALL list every player with their name and colour, marking the player
 - **THEN** they are told the game is full
 
 ### Requirement: Players leaving
-A player whose phone disconnects SHALL be shown as having left. In the lobby, they SHALL disappear after 20 s. They SHALL keep their scores if they come back with the same phone, by reconnecting or by joining with the code again. In a running match, they keep their place until the next match. A host leaving SHALL hand the host role on (spec: phone-hosting). **Leave game** SHALL take the player out at once.
+A player whose phone disconnects SHALL be shown as having left. In the lobby, they SHALL disappear after 20 s. They SHALL keep their scores if they come back with the same phone, by reconnecting or by joining with the code again. In a running match, they keep their place until the next match. When fewer than two connected players are left in a match for 10 s, the match SHALL stop and every phone SHALL return to the lobby, saying why; until then, the remaining player SHALL see the countdown. A match of three or more SHALL go on when one player leaves. A host leaving SHALL hand the host role on (spec: phone-hosting). **Leave game** SHALL take the player out at once.
 
 #### Scenario: A short drop
 - **WHEN** a player's phone loses its connection for a few seconds in the lobby
@@ -27,5 +27,13 @@ A player whose phone disconnects SHALL be shown as having left. In the lobby, th
 - **THEN** they are shown as left, and disappear after 20 s
 
 #### Scenario: A player drops in a match
-- **WHEN** a player's phone loses its connection in a match
-- **THEN** they are shown as left and their scores stay on the board
+- **WHEN** a player's phone loses its connection in a match of three
+- **THEN** they are shown as left, their scores stay on the board, and the other two play on
+
+#### Scenario: One of two leaves
+- **WHEN** one of two players leaves a match and doesn't come back
+- **THEN** the other sees a 10 s countdown, and then the match stops and they are back in the lobby
+
+#### Scenario: Back in time
+- **WHEN** one of two players drops out of a match and reconnects within 10 s
+- **THEN** the match goes on with their health and scores

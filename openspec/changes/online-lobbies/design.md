@@ -133,10 +133,17 @@ other game:
   site.
 - **Configuration:** host names come from GitHub settings, never from the repository.
 - **CI:** `ci.yml` (tests and e2e) replaces `pages.yml` on pushes and pull requests.
-- **GitHub Pages:** it gets one last deploy, a forwarder.
-  - Its page sends visitors to the new address.
-  - Its service worker clears the old caches and then moves open apps to the new address, so the
-    owner's installed copy follows.
+- **GitHub Pages:** turned off once the new site is live; the owner doesn't need it. Nothing
+  forwards from the old address. A copy installed from it keeps its old offline game until it is
+  removed, so the owner installs the game again from the new address.
+
+### Players leaving a match
+
+The server's `gone` reaches the host at once, so the host's `Game` knows how many players are
+still connected. A match with fewer than two connected players stops after 10 s, back to the
+lobby, and every phone says why. The 10 s let a phone that dropped for a moment come back without
+ending the match; meanwhile the remaining player sees the countdown. A match of three or more goes
+on when one leaves. A new host restarts the wait, because the old host's clock is gone with it.
 
 ### Offline
 
@@ -160,6 +167,5 @@ list is refreshed every 5 s while the start screen shows.
 1. Build and test locally: server units, and an e2e with three phones through a local server.
 2. Merge. The owner adds the deploy key and GitHub settings once, as for the other game.
 3. Publish release v0.3.0. Deploy, then smoke-test the site.
-4. Pages publishes the forwarder.
-5. **Rollback:** an older release can be redeployed by hand. Pages can be pointed back by
-   reverting the forwarder commit.
+4. Turn GitHub Pages off and delete its environment.
+5. **Rollback:** an older release can be redeployed by hand.

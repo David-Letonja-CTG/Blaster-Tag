@@ -17,11 +17,15 @@
 - [x] 3.2 e2e: three phones through a local server: open games list, wrong code, join by code and by link, a match, the host leaving
 - [x] 3.3 The gameplay video script joins through the server
 
+## 3b. Players leaving (owner's follow-up)
+
+- [x] 3b.1 A match left with one connected player stops after 10 s (countdown, notice); three or more play on; unit tests and e2e (a late joiner from the list, 3 → 2 play on, 2 → 1 stops)
+
 ## 4. Hosting
 
 - [x] 4.1 `deploy/`: Dockerfile, compose, Caddy site, install.sh, smoke test
-- [x] 4.2 Workflows: `ci.yml` (tests, e2e, image build), `deploy.yml` on releases; Pages publishes the forwarder
-- [ ] 4.3 One-time GitHub settings and the deploy key (owner), first release, the forwarder checked
+- [x] 4.2 Workflows: `ci.yml` (tests, e2e, image build), `deploy.yml` on releases; the Pages workflow removed
+- [ ] 4.3 One-time GitHub settings and the deploy key (owner), first release, GitHub Pages turned off
 
 ## 5. Docs
 

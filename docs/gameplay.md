@@ -47,6 +47,13 @@ wrong codes in a minute the phone has to wait. A full game (8) says it's full.
 itself, back into the same game. A phone that can't reach the server at all says so, and target
 practice still works.
 
+**Joining a running match:** a game with a match on can still be joined, up to 8 players. The new
+player starts out eliminated and comes in 6 s later.
+
+**Players leaving a match:** with three or more, the others play on. When only one player is left,
+they see "Everyone else left · stopping in 10 s". If nobody comes back in time, the match stops and
+everyone is back in the lobby.
+
 ### A match, start to end
 
 ```mermaid
@@ -58,6 +65,7 @@ stateDiagram-v2
   [*] --> Lobby
   Lobby --> Match: Start match
   Match --> Over: someone reaches the goal
+  Match --> Lobby: one player left for 10 s
   Over --> Lobby: Back to lobby
   Lobby --> [*]: Leave game
 ```

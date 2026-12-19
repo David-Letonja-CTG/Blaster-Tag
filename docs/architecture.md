@@ -44,7 +44,6 @@ talks to the server, and the installed app opens offline.
 | `server/index.mjs` | The server: files, `/health`, `/api/lobbies`, the `/rooms` WebSocket (origin check, rate limit, pings) |
 | `server/cert.mjs` | The development certificate for the Wi-Fi's addresses (`npm run dev`) |
 | `deploy/` | The image, compose file, Caddy site, install script and smoke test (`docs/hosting.md`) |
-| `forwarder/` | The last page for the old GitHub Pages address: it forwards to the server |
 | `scripts/` | `build`, `e2e`, `icons`, and `media/` (the gameplay videos) |
 | `test/` | Node unit tests (`node --test`) |
 
@@ -143,13 +142,13 @@ A host that steps down tells its players where the match `moved`.
 ## Tests
 
 - `npm test`:
-  - the match rules and colour detection;
+  - the match rules and colour detection, including a match stopping when one player is left;
   - the rooms (`test/rooms.test.js`): codes, wrong codes, limits, the list, relaying, and real
     `Room`s over fake sockets: joining, the heading passed on, the host leaving, a reconnect;
   - the takeover choice;
   - the compass and view maths;
   - target practice: placement, hits, timer, and the drones firing back.
-- `npm run e2e`: three headless Chromium "phones" with fake cameras, through the server started
+- `npm run e2e`: four headless Chromium "phones" with fake cameras, through the server started
   in development mode.
   - **Camera screens:** their buttons sit at the bottom and work.
   - **Practice:** one phone practises alone: drones, a destroyed drone, a drone firing back, the
@@ -157,9 +156,12 @@ A host that steps down tells its players where the match `moved`.
   - **Joining:** the open games list, empty and then with the host's game; a wrong code; joining
     with the code, and with a shared `?join=` link.
   - **A match:** the tests check the blaster, the target tag, the health number and the damage arc.
+  - **Late joining:** a fourth phone sees "match on" in the list and joins the running match,
+    waiting to respawn.
   - **Takeover:** the host is closed mid-match, and the match goes on under the next host.
-  - **Screenshots:** with `SHOTS=dir`, it saves them of every screen and plays a match to the
-    end for the results.
+  - **Players leaving:** of three, one leaves and two play on; then one of the last two leaves, the
+    other sees the countdown, and the match stops back to the lobby after 10 s.
+  - **Screenshots:** with `SHOTS=dir`, it saves them of every screen.
 
 ## Publishing
 

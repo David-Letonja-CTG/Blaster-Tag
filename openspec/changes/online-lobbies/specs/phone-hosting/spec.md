@@ -24,7 +24,7 @@ When the host's phone disconnects, or nothing is heard from it for 4 s, the rema
 
 #### Scenario: Only one player left
 - **WHEN** the host leaves a match of two
-- **THEN** the remaining player becomes host of a lobby of one, which waits for another player
+- **THEN** the remaining player becomes host, and 10 s later the match stops into a lobby of one, which waits for another player
 
 #### Scenario: The old host comes back
 - **WHEN** the old host's phone comes back after a new host took over

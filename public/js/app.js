@@ -93,6 +93,9 @@ function newRoom() {
         refill();
       }
       if (snap.phase === 'playing' && !wasPlaying) refill();
+      // Everyone else left and didn't come back in time (spec: match, Players leaving).
+      if (wasPlaying && snap.phase === 'lobby' && snap.stopped)
+        notice('Not enough players left: the match stopped', true);
       wasPlaying = snap.phase === 'playing';
       render();
     },
@@ -484,7 +487,10 @@ function renderPlay() {
   $('hpBar').style.setProperty('--segs', String(Math.max(1, Math.round(state.maxHp / RULES.damage))));
   $('hpNum').textContent = String(Math.max(0, m.hp));
   $('hpNum').classList.toggle('low', hp <= 0.25);
-  $('goal').textContent = `First to ${state.killsToWin}`;
+  if (!state.stopsIn) {
+    $('goal').textContent = `First to ${state.killsToWin}`;
+    $('goal').classList.remove('hurry');
+  }
   const best = Math.max(0, ...state.players.map((p) => p.kills));
   $('scores').replaceChildren(
     ...state.players
@@ -1058,6 +1064,18 @@ function loop() {
         $('tagHp').style.width = `${hp * 100}%`;
         $('tagHp').classList.toggle('low', hp <= 0.25);
       }
+    }
+    // Alone in the match: count down to its stop, in place of the goal.
+    if (frame % 6 === 0) {
+      const left = state?.stopsIn ? state.stopsIn - (performance.now() - stateAt) : 0;
+      const text = `Everyone else left · stopping in ${Math.ceil(Math.max(0, left) / 1000)} s`;
+      if (state?.stopsIn) {
+        $('goal').textContent = text;
+        $('goal').classList.add('hurry');
+      }
+      // The eliminated overlay covers the goal line: say it there too.
+      $('deadAlone').hidden = !state?.stopsIn;
+      if (state?.stopsIn) $('deadAlone').textContent = text;
     }
     const m = me();
     if (m && m.hp <= 0) {

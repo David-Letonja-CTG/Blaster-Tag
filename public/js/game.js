@@ -9,10 +9,11 @@ export const RULES = {
   protectMs: 2000, // after respawn: can't be hit
   minHitGapMs: 250, // a shooter can't land hits faster than this
   lobbyDropMs: 20000, // a disconnected player leaves the lobby after this
+  aloneStopMs: 10000, // a match with fewer than two connected players stops after this (spec: match)
   killChoices: [3, 5, 10, 15],
 };
 
-export const MAX_PLAYERS = 8; // every phone links to every other phone
+export const MAX_PLAYERS = 8; // the server's rooms hold as many
 
 export class Game {
   constructor() {
@@ -22,6 +23,8 @@ export class Game {
     /** @type {Map<string, any>} */
     this.players = new Map();
     this.nextSeat = 0; // join order: the earliest remaining player takes over as host
+    this.aloneSince = 0; // when the match fell below two connected players (0: it hasn't)
+    this.stopped = false; // the last match stopped for lack of players
   }
 
   /** Rebuilds a match from a snapshot; its timers are time remaining, so clocks don't matter. */
@@ -30,6 +33,8 @@ export class Game {
     g.phase = snap.phase;
     g.killsToWin = snap.killsToWin;
     g.winner = snap.winner ?? null;
+    g.stopped = !!snap.stopped;
+    // A new host gives the players who left the whole wait again: the old host's clock is gone.
     for (const s of snap.players) {
       g.players.set(s.id, {
         id: s.id,
@@ -113,6 +118,8 @@ export class Game {
     }
     this.winner = null;
     this.phase = 'playing';
+    this.aloneSince = 0;
+    this.stopped = false;
     return true;
   }
 
@@ -120,6 +127,8 @@ export class Game {
     if (this.phase === 'lobby') return false;
     this.phase = 'lobby';
     this.winner = null;
+    this.aloneSince = 0;
+    this.stopped = false;
     for (const p of this.players.values()) {
       p.hp = RULES.maxHp;
       p.respawnAt = 0;
@@ -150,9 +159,23 @@ export class Game {
     return { by: s.id, target: t.id, damage: RULES.damage, killed, hp: t.hp };
   }
 
-  /** Respawns and lobby clean-up. Returns true if anything changed. */
+  /** Respawns, lobby clean-up, and stopping a match left with one player. True if anything changed. */
   tick(now) {
     let changed = false;
+    if (this.phase === 'playing') {
+      const connected = [...this.players.values()].filter((p) => p.connected).length;
+      if (connected >= 2) {
+        if (this.aloneSince) changed = true; // the countdown disappears
+        this.aloneSince = 0;
+      } else if (!this.aloneSince) {
+        this.aloneSince = now;
+        changed = true;
+      } else if (now - this.aloneSince >= RULES.aloneStopMs) {
+        this.toLobby();
+        this.stopped = true;
+        return true;
+      }
+    }
     for (const p of this.players.values()) {
       if (this.phase === 'playing' && p.hp <= 0 && p.respawnAt && now >= p.respawnAt) {
         p.hp = RULES.maxHp;
@@ -176,6 +199,9 @@ export class Game {
       killChoices: RULES.killChoices,
       maxHp: RULES.maxHp,
       winner: this.winner,
+      stopped: this.stopped,
+      // Time left before a match with fewer than two connected players stops (0: not stopping).
+      stopsIn: this.aloneSince ? Math.max(0, this.aloneSince + RULES.aloneStopMs - now) : 0,
       players: [...this.players.values()].map((p) => ({
         id: p.id,
         seat: p.seat,
