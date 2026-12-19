@@ -12,12 +12,14 @@
 
 1. Open the game and enter your name. Pick your shirt colour, or tap **Scan my shirt** and fill
    the square with it.
-2. One player taps **Host game**. Their lobby shows the game's code, for example **4821**.
-3. Everyone else finds the game under **Open games** on the start screen. The list shows the host's
+2. Tap **Online play**. One player taps **Host game**. Their lobby shows the game's code, for
+   example **4821**.
+3. Everyone else finds the game under **Open games** on the Online play screen. The list shows the host's
    name and how many have joined, but never the code. Tap the game, type the code the host tells
    you, and tap **Join**.
    - **Share** in the lobby (and on the results) sends a link instead: opening it joins at once
-     for a player who has set a name and shirt; otherwise it fills in the code.
+     for a player who has set a name and shirt; otherwise it asks for them first, then fills in the
+     code.
    - Every player's lobby shows the code, so anyone can invite more. Up to 8 players.
 4. With 2 or more in the lobby, anyone picks the eliminations to win (3, 5, 10 or 15) and taps
    **Start match**.
@@ -26,18 +28,21 @@
 
 ```mermaid
 stateDiagram-v2
-  state "Start: name, shirt, open games" as Start
+  state "Start: name, shirt" as Start
   state "Scan my shirt" as Shirt
+  state "Online play: host, open games, code" as Online
   state "Lobby: code and Share" as Lobby
 
   [*] --> Start
   Start --> Shirt: Scan my shirt
   Shirt --> Start: Use this colour
-  Start --> Lobby: Host game
-  Start --> Lobby: a game's code, then Join
+  Start --> Online: Online play
+  Online --> Start: Back
+  Online --> Lobby: Host game
+  Online --> Lobby: a game's code, then Join
   [*] --> Lobby: a shared link (name and shirt set)
-  [*] --> Start: a shared link (new player), the code filled in
-  Lobby --> Start: Leave game
+  [*] --> Start: a shared link (new player), then Online play
+  Lobby --> Online: Leave game
 ```
 
 **When a code doesn't work:** a wrong code says so and keeps the box for another try; after 20

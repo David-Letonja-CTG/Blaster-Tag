@@ -112,6 +112,7 @@ const locked = (p) => p.page.evaluate(() => document.getElementById('crosshair')
 async function add(host, joiner) {
   await host.page.waitForFunction(() => window.__bt.code());
   const code = await host.page.evaluate(() => window.__bt.code());
+  await joiner.page.click('#onlineBtn');
   await joiner.page.fill('#codeInput', code);
   await joiner.page.click('#joinBtn');
   await joiner.page.waitForSelector('#lobby:not([hidden])', { timeout: 20000 });
@@ -122,6 +123,7 @@ async function match() {
   const ana = await phone('Ana', 'Blue', 'match');
   const bor = await phone('Bor', 'Red', 'practice');
   try {
+    await ana.page.click('#onlineBtn');
     await ana.page.click('#hostBtn');
     await ana.page.waitForSelector('#lobby:not([hidden])');
     await add(ana, bor);

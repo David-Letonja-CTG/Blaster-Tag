@@ -149,7 +149,7 @@ on when one leaves. A new host restarts the wait, because the old host's clock i
 
 The service worker still keeps the app, so it opens offline and practice works. Without a
 connection to the server, **Host game** and the open games say that matches need internet. The
-list is refreshed every 5 s while the start screen shows.
+list is refreshed every 5 s while the Online play screen shows.
 
 ## Risks / Trade-offs
 

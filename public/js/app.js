@@ -30,7 +30,7 @@ const FAILS = {
 
 const DEBUG = new URLSearchParams(location.search).has('debug');
 const $ = (id) => document.getElementById(id);
-const screens = ['join', 'scan', 'lobby', 'play', 'over', 'drill'];
+const screens = ['join', 'online', 'scan', 'lobby', 'play', 'over', 'drill'];
 
 // ---- this phone's player (remembered) ----
 const store = {
@@ -67,8 +67,9 @@ let stateAt = 0;
 let chosenColor = store.color;
 let killChoice = 5;
 /**
- * Screens that are not the match's own: 'join' | 'shirt' | 'practice' | 'drill' (practice
- * results), or null to follow the match (lobby, play, over).
+ * Screens that are not the match's own: 'join' (name and shirt) | 'online' (host or join) |
+ * 'shirt' | 'practice' | 'drill' (practice results), or null to follow the match (lobby, play,
+ * over; the online screen while joining).
  */
 let ui = 'join';
 let editing = false; // on the join screen while in a room
@@ -136,7 +137,7 @@ function leaveRoom(error) {
   room = null;
   state = null;
   gameCode = null;
-  ui = 'join';
+  ui = 'online';
   editing = false;
   $('joinErr').hidden = !error;
   $('joinErr').textContent = error ?? '';
@@ -158,10 +159,14 @@ function render() {
   } else if (ui === 'drill') {
     show('drill');
     renderDrill();
-  } else if (ui === 'join' || (ui === null && (!room || !state)) || editing) {
+  } else if (ui === 'shirt') show('scan');
+  else if (ui === 'join' || editing) {
     show('join');
     renderJoin();
-  } else if (ui === 'shirt') show('scan');
+  } else if (ui === 'online' || !room || !state) {
+    show('online');
+    renderOnline();
+  }
   else if (state.phase === 'lobby') {
     show('lobby');
     renderLobby();
@@ -200,13 +205,23 @@ function renderJoin() {
       ? `${chosenColor.name} shirt`
       : 'Scanned shirt colour'
     : 'Pick or scan your shirt colour';
-  $('startBtns').hidden = editing;
+  $('onlineBtn').hidden = editing;
   $('practiceBtn').hidden = editing;
   $('saveBtn').hidden = !editing;
-  for (const b of ['hostBtn', 'saveBtn']) $(b).disabled = !chosenColor;
-  $('joinBtn').disabled = !chosenColor || !/^\d{4}$/.test($('codeInput').value);
-  $('joinBtn').textContent = room && !state ? 'Joining…' : 'Join';
-  if (!editing && !room) pollGames();
+  $('inviteNote').hidden = editing || !$('inviteNote').textContent;
+  for (const b of ['onlineBtn', 'saveBtn']) $(b).disabled = !chosenColor;
+  $('onlineBtn').textContent = chosenColor ? 'Online play' : 'Online play · pick your shirt first';
+}
+
+// ---- online: host or join ----
+function renderOnline() {
+  $('onlineDot').style.background = chosenColor ? hsvToCss(chosenColor) : '#333';
+  $('onlineMe').textContent = `Playing as ${store.name || 'Player'}`;
+  const joining = !!room && !state;
+  $('hostBtn').disabled = joining;
+  $('joinBtn').disabled = joining || !/^\d{4}$/.test($('codeInput').value);
+  $('joinBtn').textContent = joining ? 'Joining…' : 'Join';
+  if (!room) pollGames();
 }
 
 function saveProfile() {
@@ -220,6 +235,18 @@ function saveProfile() {
 }
 
 $('name').value = store.name;
+$('onlineBtn').onclick = () => {
+  store.name = $('name').value.trim() || 'Player';
+  store.color = chosenColor;
+  $('inviteNote').textContent = '';
+  ui = 'online';
+  render();
+};
+$('onlineBack').onclick = () => {
+  $('joinErr').hidden = true;
+  ui = 'join';
+  render();
+};
 $('hostBtn').onclick = () => {
   saveProfile();
   newRoom().host();
@@ -229,7 +256,7 @@ $('hostBtn').onclick = () => {
 $('joinBtn').onclick = () => joinWith($('codeInput').value);
 $('codeInput').oninput = () => {
   $('codeInput').value = $('codeInput').value.replace(/\D/g, '').slice(0, 4);
-  renderJoin();
+  renderOnline();
 };
 $('codeInput').onkeydown = (e) => {
   if (e.key === 'Enter' && !$('joinBtn').disabled) $('joinBtn').click();
@@ -288,8 +315,8 @@ function pollGames() {
   if (gamesTimer) return;
   const poll = async () => {
     gamesTimer = 0;
-    if (ui !== 'join' || room || editing || document.hidden) {
-      if (ui === 'join' && !room && !editing) gamesTimer = setTimeout(poll, GAMES_EVERY_MS);
+    if (ui !== 'online' || room || document.hidden) {
+      if (ui === 'online' && !room) gamesTimer = setTimeout(poll, GAMES_EVERY_MS);
       return;
     }
     try {
@@ -299,7 +326,7 @@ function pollGames() {
     } catch {
       renderGames(null);
     }
-    if (ui === 'join' && !room && !editing) gamesTimer = setTimeout(poll, GAMES_EVERY_MS);
+    if (ui === 'online' && !room) gamesTimer = setTimeout(poll, GAMES_EVERY_MS);
   };
   gamesTimer = setTimeout(poll, 0);
 }
@@ -358,7 +385,7 @@ $('shareBtn2').onclick = shareGame;
     const rest = params.toString();
     history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : ''));
     if (store.name && store.color) setTimeout(() => joinWith(code), 0);
-    else $('codeLabel').textContent = 'Pick your name and shirt, then Join';
+    else $('inviteNote').textContent = `Invited to game ${code}: pick your name and shirt, then tap Online play.`;
   }
 }
 

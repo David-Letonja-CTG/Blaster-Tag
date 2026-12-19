@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Hosting a game
-After choosing a name and shirt colour, a player SHALL be able to **Host game** or join an open game. The host's phone SHALL run the match for everyone (D3); the game's server SHALL only pass messages between the phones and list the open games, and SHALL NOT run match rules. Hosting SHALL give the game a 4-digit code, shown large in the host's lobby with **Share**. Hosting needs a connection to the game's server.
+The start screen SHALL hold only the name, the shirt colour, **Online play** and **Target practice**. After choosing a name and shirt colour, **Online play** SHALL open a screen of its own where a player SHALL be able to **Host game** or join an open game, and go **Back**. The host's phone SHALL run the match for everyone (D3); the game's server SHALL only pass messages between the phones and list the open games, and SHALL NOT run match rules. Hosting SHALL give the game a 4-digit code, shown large in the host's lobby with **Share**. Hosting needs a connection to the game's server.
 
 #### Scenario: A new game
 - **WHEN** a player taps Host game
@@ -43,11 +43,11 @@ When the host's phone disconnects, or nothing is heard from it for 4 s, the rema
 ## ADDED Requirements
 
 ### Requirement: Open games
-The start screen SHALL list the games being hosted right now, on any network: each with its name (the host's name), its number of players, and whether a match is on, newest first. The list SHALL refresh by itself every few seconds while the start screen shows. The list SHALL NOT show the games' codes. When there are none, it SHALL say so and suggest hosting. When the phone can't reach the game's server, it SHALL say that matches need internet.
+The Online play screen SHALL list the games being hosted right now, on any network: each with its name (the host's name), its number of players, and whether a match is on, newest first. The list SHALL refresh by itself every few seconds while that screen shows. The list SHALL NOT show the games' codes. When there are none, it SHALL say so and suggest hosting. When the phone can't reach the game's server, it SHALL say that matches need internet.
 
 #### Scenario: A game appears
 - **WHEN** a player in another room taps Host game
-- **THEN** within a few seconds every other phone's start screen lists their game with 1 player
+- **THEN** within a few seconds every other phone's Online play screen lists their game with 1 player
 
 #### Scenario: A match is on
 - **WHEN** a hosted game starts a match
@@ -85,7 +85,7 @@ The host's lobby SHALL offer **Share**, which sends a link to the game with its 
 
 #### Scenario: A new player opens the link
 - **WHEN** someone who never played opens a shared link
-- **THEN** the game asks for their name and colour, with the code filled in, and joins after they tap Join
+- **THEN** the game asks for their name and colour, then Online play shows the code filled in, and they join with Join
 
 #### Scenario: A stale link
 - **WHEN** a player opens a link whose game has ended

@@ -1957,10 +1957,8 @@ input:focus {
 }
 
 /* ==== open games, codes (spec: phone-hosting) ==== */
-#startBtns {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.inviteNote {
+  color: var(--neon);
 }
 .games li {
   cursor: pointer;

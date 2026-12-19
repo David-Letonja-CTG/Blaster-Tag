@@ -17,7 +17,7 @@ flowchart TB
   ana <-->|WebSocket| rooms
   bor <-->|WebSocket| rooms
   cid <-->|WebSocket| rooms
-  bor -. "start screen, every 5 s" .-> list
+  bor -. "Online play screen, every 5 s" .-> list
 ```
 
 Every phone keeps one WebSocket to the server, whatever its network. If the host goes, the phone
@@ -29,7 +29,7 @@ talks to the server, and the installed app opens offline.
 | Path | What it does |
 |---|---|
 | `public/index.html`, `style.css` | All screens, as sections shown one at a time. The style's last part is the look (spec `look`): the menus' neon grid, cut corners, the match visor. Over the camera only transforms and opacity animate, and `prefers-reduced-motion` stops decorative motion. |
-| `public/js/app.js` | Screens, camera, firing, HUD, the open games list, codes and sharing |
+| `public/js/app.js` | Screens, camera, firing, HUD, the Online play screen (open games, codes) and sharing |
 | `public/js/color.js` | Shirt-colour detection: the pixels under the crosshair, in HSV (D2) |
 | `public/js/game.js` | The match rules: pure, with no network and no timers. It runs on the host. |
 | `public/js/net/relay.js` | The WebSocket to the server: open or enter a room, send to one player or all, reconnect and re-enter |

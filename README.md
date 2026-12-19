@@ -22,7 +22,7 @@ like an app; target practice works offline.
 
 1. Everyone opens the game, enters a name and picks their shirt colour. **Scan my shirt** matches
    your real shirt best.
-2. One player taps **Host game**. Their lobby shows the game's code, like **4821**, and a
+2. Everyone taps **Online play**, and one player taps **Host game**. Their lobby shows the game's code, like **4821**, and a
    **Share** button that sends a link.
 3. The others tap the game in **Open games**, type the code and tap **Join**, or just open the
    shared link. Up to 8 players.

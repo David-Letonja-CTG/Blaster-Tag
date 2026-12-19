@@ -122,8 +122,6 @@ try {
     'Use this colour takes the scanned shirt',
   );
   await ana.page.click('.swatch:has-text("Red")');
-  await bor.page.waitForFunction(() => /No games yet/.test(document.getElementById('gamesNote').textContent));
-  check(true, 'with nobody hosting, the open games list says so');
 
   step('Bor practises alone (no motion sensors: the drones float on screen)');
   await bor.page.click('#practiceBtn');
@@ -170,7 +168,17 @@ try {
   await bor.page.click('#drillBack');
   check(await bor.page.isVisible('#join'), 'Back returns to the start screen');
 
+  step('Online play');
+  await bor.page.click('#onlineBtn');
+  await bor.page.waitForSelector('#online:not([hidden])');
+  await bor.page.waitForFunction(() => /No games yet/.test(document.getElementById('gamesNote').textContent));
+  check(true, 'with nobody hosting, the open games list says so');
+  await bor.page.click('#onlineBack');
+  check(await bor.page.isVisible('#join'), 'Back returns to the start screen');
+  await bor.page.click('#onlineBtn');
+
   step('Ana hosts; Bor finds her game and joins with its code');
+  await ana.page.click('#onlineBtn');
   await ana.page.click('#hostBtn');
   await ana.page.waitForSelector('#lobby:not([hidden])');
   await ana.page.waitForFunction(() => /^\d{4}$/.test(document.getElementById('lobbyCode').textContent));
@@ -192,9 +200,11 @@ try {
 
   step('Cid opens a shared link');
   await cid.page.goto(`https://localhost:${PORT}/?debug&join=${code}`);
-  check((await cid.page.inputValue('#codeInput')) === code, 'the link fills in the code');
+  check(/Invited to game/.test(await cid.page.textContent('#inviteNote')), 'a new player is told what to do');
   await cid.page.fill('#name', 'Cid');
   await cid.page.click('.swatch:has-text("Green")');
+  await cid.page.click('#onlineBtn');
+  check((await cid.page.inputValue('#codeInput')) === code, 'the link fills in the code');
   await cid.page.click('#joinBtn');
   await cid.page.waitForSelector('#lobby:not([hidden])', { timeout: 10000 });
   await ana.page.waitForFunction(() => window.__bt.state.players.length === 3);
@@ -245,6 +255,7 @@ try {
   step('Dan joins the running match from the list');
   const dan = await phone('Dan', 'Yellow', [128, 128, 128]); // sees a grey wall
   phones.push(dan);
+  await dan.page.click('#onlineBtn');
   await dan.page.waitForSelector("#games li:has-text(\"Ana's game\")", { timeout: 10000 });
   const entry = await dan.page.textContent("#games li:has-text(\"Ana's game\")");
   check(/MATCH ON/.test(entry) && /3 players/.test(entry), 'the list shows the match is on, with 3 players');

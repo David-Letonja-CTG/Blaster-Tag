@@ -44,22 +44,32 @@
         <i id="chosenDot" class="dot big"></i>
         <span id="chosenText">Pick or scan your shirt colour</span>
       </div>
-      <div id="startBtns">
-        <button id="hostBtn" class="btn primary" disabled>Host game</button>
-        <h2>Open games</h2>
-        <ul id="games" class="plist games"></ul>
-        <p id="gamesNote" class="sub small"></p>
-        <div id="codeField" class="field codeField">
-          <span id="codeLabel">Have a code?</span>
-          <div class="codeRow">
-            <input id="codeInput" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="0000" aria-label="Game code" />
-            <button id="joinBtn" class="btn primary" disabled>Join</button>
-          </div>
+      <p id="inviteNote" class="sub inviteNote" hidden></p>
+      <button id="onlineBtn" class="btn primary" disabled>Online play</button>
+      <button id="practiceBtn" class="btn ghost practiceBtn">🎯 Target practice <small>alone</small></button>
+      <button id="saveBtn" class="btn primary" hidden>Save</button>
+    </section>
+
+    <!-- Online play: host, the open games, joining with a code (spec: phone-hosting) -->
+    <section id="online" class="screen menu" hidden>
+      <h1 class="logo small">BLASTER<span>TAG</span></h1>
+      <div class="chosen">
+        <i id="onlineDot" class="dot big"></i>
+        <span id="onlineMe"></span>
+      </div>
+      <button id="hostBtn" class="btn primary">Host game</button>
+      <h2>Open games</h2>
+      <ul id="games" class="plist games"></ul>
+      <p id="gamesNote" class="sub small"></p>
+      <div id="codeField" class="field codeField">
+        <span id="codeLabel">Have a code?</span>
+        <div class="codeRow">
+          <input id="codeInput" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="0000" aria-label="Game code" />
+          <button id="joinBtn" class="btn primary" disabled>Join</button>
         </div>
       </div>
       <p id="joinErr" class="err" hidden></p>
-      <button id="practiceBtn" class="btn ghost practiceBtn">🎯 Target practice <small>alone, works offline</small></button>
-      <button id="saveBtn" class="btn primary" hidden>Save</button>
+      <button id="onlineBack" class="btn ghost">Back</button>
     </section>
 
     <!-- Scan the shirt colour with the camera -->

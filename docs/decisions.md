@@ -53,7 +53,7 @@ in sight of each other anyway.
 
 *Revised 2026-12-19 (change `online-lobbies`):* players found the QR codes awkward: the phones had
 to be side by side, and the Wi-Fi often didn't reach the whole house. Now:
-- **Open games:** the start screen lists the games being hosted, with no codes. A game is joined
+- **Open games:** the Online play screen lists the games being hosted, with no codes. A game is joined
   with its 4-digit code, given out by its players or sent as a link (`?join=1234`).
 - **The relay:** every phone keeps one WebSocket to the game's own server (D7), which passes room
   messages along unread. Phones can be on different Wi-Fi or on mobile data. The server never runs
