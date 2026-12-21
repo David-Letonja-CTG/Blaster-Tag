@@ -113,6 +113,7 @@
     <!-- The match -->
     <section id="play" class="screen" hidden>
       <video id="playVideo" class="cam" playsinline muted autoplay></video>
+      <div id="scope" class="scope" aria-hidden="true"></div>
       <div id="hurt" class="hurt"></div>
       <div id="flash" class="flash"></div>
       <div id="lowhp" class="lowhp"></div>
@@ -151,7 +152,8 @@
           <div id="ammoNum" class="ammoNum"></div>
         </div>
       </div>
-      <button id="reloadBtn" class="reloadBtn"><span>⟳</span></button>
+      <button id="zoomBtn" class="zoomBtn" aria-label="Zoom"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 0.8v2.6M12 20.6v2.6M0.8 12h2.6M20.6 12h2.6"/></svg><span id="zoomStep">1×</span></button>
+      <button id="reloadBtn" class="reloadBtn" aria-label="Reload"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 3.2v4.6h-4.6"/></svg></button>
       <button id="quitBtn" class="quitBtn" hidden aria-label="Quit practice">✕</button>
       <div class="tapHint" id="tapHint">Tap anywhere to fire</div>
       <div id="dead" class="dead" hidden>

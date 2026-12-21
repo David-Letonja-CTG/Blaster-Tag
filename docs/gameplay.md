@@ -82,7 +82,8 @@ stateDiagram-v2
 | | |
 |---|---|
 | Aim | Point the rear camera at a shirt. The crosshair locks on, names the player and shows their health. |
-| Fire | Tap anywhere. 10 charges; reload with ⟳, or it reloads by itself when empty (1.8 s). |
+| Fire | Tap anywhere. 10 charges; reload with the round arrow button, or it reloads by itself when empty (1.8 s). |
+| Zoom | The scope button above reload steps 1× → 2× → 4× → 1×. Zoomed, a shirt far away fills the crosshair and can be hit. A shot does the same damage at the same rate; the price is the narrow view, with a dark scope edge. Each match starts at 1×. |
 | Health | 100. A hit takes 25, so 4 hits eliminate. The bar has one segment per hit, with the number beside it. At 25 or less, your screen's edges pulse red. |
 | The screen | Visor corners frame the view, and the goal ("First to 5") sits above the scores. A crown marks the leader. The reload button's ring fills as you reload. While eliminated, a ring counts down to your respawn. |
 | Hit feedback | A faint ✕ as you fire, then a full ✕ and "−25" when the host confirms the hit. Eliminations within 8 s are called out: Double, Triple, Rampage. |
@@ -98,8 +99,8 @@ phones, no internet.
   - With motion sensors, each drone keeps its place in the room. Turn and tilt the phone to find
     them; an arrow at the edge points to the nearest one.
   - Without sensors (a laptop, or motion access refused on iPhone), they float in front of you.
-- **Shooting them:** a drone takes four hits, like a player. The blaster, charges, reload, markers
-  and multi-kill callouts are the same as in a match. A destroyed drone is replaced after 0.6 s.
+- **Shooting them:** a drone takes four hits, like a player. The blaster, charges, reload, zoom,
+  markers and multi-kill callouts are the same as in a match. A destroyed drone is replaced after 0.6 s.
 - **They fire back:**
   - From 3 s in, every few seconds one drone charges for 1.2 s: its eye swells, a ring closes in,
     and a whine rises. Destroy it in time and its shot never comes.

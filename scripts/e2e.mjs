@@ -19,19 +19,32 @@ const URL = `https://localhost:${PORT}/?debug`;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blaster-e2e-'));
 const shots = process.env.SHOTS;
 
-/** A camera that sees one flat colour (YUV4MPEG2, two frames, looped by Chromium). */
-function camera(name, [r, g, b]) {
+/**
+ * A camera that sees one flat colour (YUV4MPEG2, two frames, looped by Chromium). With `spot`, it
+ * sees that colour only as a square of `spot.size` pixels in the middle, like a shirt far away,
+ * on a background of the first colour.
+ */
+function camera(name, [r, g, b], spot) {
   const W = 320;
   const H = 240;
-  const Y = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
-  const U = Math.round(128 - 0.1687 * r - 0.3313 * g + 0.5 * b);
-  const V = Math.round(128 + 0.5 * r - 0.4187 * g - 0.0813 * b);
-  const frame = Buffer.concat([
-    Buffer.from('FRAME\n'),
-    Buffer.alloc(W * H, Y),
-    Buffer.alloc((W * H) / 4, U),
-    Buffer.alloc((W * H) / 4, V),
-  ]);
+  const yuv = ([r, g, b]) => [
+    Math.round(0.299 * r + 0.587 * g + 0.114 * b),
+    Math.round(128 - 0.1687 * r - 0.3313 * g + 0.5 * b),
+    Math.round(128 + 0.5 * r - 0.4187 * g - 0.0813 * b),
+  ];
+  const [Y, U, V] = yuv([r, g, b]);
+  const planes = [Buffer.alloc(W * H, Y), Buffer.alloc((W * H) / 4, U), Buffer.alloc((W * H) / 4, V)];
+  if (spot) {
+    const [sy, su, sv] = yuv(spot.rgb);
+    const x0 = W / 2 - spot.size / 2;
+    const y0 = H / 2 - spot.size / 2;
+    for (let y = y0; y < y0 + spot.size; y++) planes[0].fill(sy, y * W + x0, y * W + x0 + spot.size);
+    for (let y = y0 / 2; y < (y0 + spot.size) / 2; y++) {
+      planes[1].fill(su, y * (W / 2) + x0 / 2, y * (W / 2) + (x0 + spot.size) / 2);
+      planes[2].fill(sv, y * (W / 2) + x0 / 2, y * (W / 2) + (x0 + spot.size) / 2);
+    }
+  }
+  const frame = Buffer.concat([Buffer.from('FRAME\n'), ...planes]);
   const file = path.join(tmp, `${name}.y4m`);
   fs.writeFileSync(
     file,
@@ -46,12 +59,12 @@ function check(ok, msg) {
   console.log(`  ✓ ${msg}`);
 }
 
-async function phone(name, preset, sees, url = URL) {
+async function phone(name, preset, sees, url = URL, spot) {
   const browser = await chromium.launch({
     args: [
       '--use-fake-ui-for-media-stream',
       '--use-fake-device-for-media-stream',
-      `--use-file-for-fake-video-capture=${camera(name, sees)}`,
+      `--use-file-for-fake-video-capture=${camera(name, sees, spot)}`,
     ],
   });
   const ctx = await browser.newContext({
@@ -145,6 +158,14 @@ try {
     await bor.page.waitForTimeout(320);
   }
   check((await bt(bor, () => window.__bt.drill.score)) === 1, 'four hits destroy a drone');
+  await bor.page.click('#zoomBtn');
+  await bor.page.waitForTimeout(100);
+  const zoomed = await bor.page.evaluate(() =>
+    [...document.querySelectorAll('.drone')].some((d) => / scale\(2\)/.test(d.style.transform)),
+  );
+  check(zoomed, 'zoomed to 2×, the drones are drawn twice as big');
+  await bor.page.click('#zoomBtn');
+  await bor.page.click('#zoomBtn');
   await bt(bor, () => window.__bt.droneFires());
   await bor.page.waitForFunction(() => Number(document.getElementById('hpNum').textContent) <= 75);
   check(await bor.page.isVisible('#hpNum'), 'a drone hits back: health drops');
@@ -161,6 +182,7 @@ try {
   await bt(bor, () => window.__bt.finishPractice());
   await bor.page.waitForSelector('#drill:not([hidden])');
   check((await bor.page.textContent('#drillScore')) === '1', 'the results show 1 drone');
+  check((await bt(bor, () => window.__bt.zoom)) === 1, 'the zoom is back to 1× after the round');
   check((await bor.page.textContent('#drillAcc')) === '100%', 'and 100% accuracy');
   check(await bor.page.isVisible('#drillNew'), 'a new best');
   await shot(bor, 'practice-results.png');
@@ -258,7 +280,8 @@ try {
   await shot(bor, 'hit-from-left.png');
 
   step("Dan, in Bor's blue, can't join; in yellow he joins the running match from the list");
-  const dan = await phone('Dan', 'Blue', [128, 128, 128]); // sees a grey wall
+  // Dan sees Bor's blue shirt far away: a small patch in the middle of a grey wall.
+  const dan = await phone('Dan', 'Blue', [128, 128, 128], URL, { rgb: [30, 70, 160], size: 8 });
   phones.push(dan);
   await dan.page.click('#onlineBtn');
   const anasGame = "#games li:has-text(\"Ana's game\")";
@@ -285,6 +308,28 @@ try {
   await ana.page.waitForFunction(() => window.__bt.state.players.length === 4);
   check(true, 'the host lists 4 players');
 
+  step("Dan zooms in on Bor's shirt far away");
+  await dan.page.waitForSelector('#dead', { state: 'hidden', timeout: 10000 });
+  await dan.page.waitForTimeout(600);
+  check(!(await dan.page.$('#crosshair.locked')), 'at 1× the far shirt is too small to lock');
+  await dan.page.click('#zoomBtn');
+  check((await dan.page.textContent('#zoomStep')) === '2×', 'the button shows 2×');
+  await dan.page.waitForSelector('#crosshair.locked', { timeout: 3000 });
+  check((await dan.page.textContent('#lockName')) === 'Bor', 'at 2× the crosshair locks on Bor');
+  check(await dan.page.isVisible('#scope'), 'with the scope edge');
+  await shot(dan, 'zoom.png');
+  await fire(dan, 1);
+  await bor.page.waitForFunction((id) => window.__bt.state.players.find((p) => p.id === id).hp === 25, bor.id, {
+    timeout: 5000,
+  });
+  check(true, 'a zoomed shot hits for the usual 25: Bor at 25');
+  await dan.page.click('#zoomBtn');
+  check((await dan.page.textContent('#zoomStep')) === '4×', 'then 4×');
+  await dan.page.click('#zoomBtn');
+  check((await dan.page.textContent('#zoomStep')) === '1×', 'and back to 1×');
+  await dan.page.waitForSelector('#crosshair:not(.locked)', { timeout: 3000 });
+  check(true, 'where the far shirt no longer locks');
+
   step("Ana's phone dies mid-match");
   await ana.browser.close();
   phones.splice(phones.indexOf(ana), 1);
@@ -292,7 +337,7 @@ try {
   await bor.page.waitForFunction((id) => window.__bt.state?.host === id, bor.id, { timeout: 12000 });
   await cid.page.waitForFunction((id) => window.__bt.state?.host === id, bor.id, { timeout: 12000 });
   check(true, `Bor hosts on both phones after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  check((await hpOf(cid, bor.id)) === 50, 'the match goes on: Bor still at 50');
+  check((await hpOf(cid, bor.id)) === 25, 'the match goes on: Bor still at 25');
   check(
     (await bt(cid, (id) => window.__bt.state.players.find((p) => p.id === id).connected, ana.id)) ===
       false,
@@ -324,9 +369,9 @@ try {
   await shot(bor, 'eliminated.png');
 
   step('Cid leaves too: alone, Bor sees the match stop');
+  const t1 = Date.now(); // before the close: Cid's socket drops as soon as it starts
   await cid.browser.close();
   phones.splice(phones.indexOf(cid), 1);
-  const t1 = Date.now();
   await bor.page.waitForFunction(() => /stopping in/.test(document.getElementById('goal').textContent), null, {
     timeout: 10000,
   });

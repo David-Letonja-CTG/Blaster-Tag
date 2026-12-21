@@ -173,6 +173,16 @@ and smoke-tests the server's image. Publishing a GitHub Release deploys it (`dep
 [hosting](hosting.md)). The build writes the version into the service worker's cache name, so
 phones pick up a release on a later start. The service worker never caches `/api/` or `/health`.
 
+## Zoom
+
+The zoom is digital and lives only on the phone: no message, rule or host knows about it.
+- **In a match:** the camera picture is scaled with a CSS transform around the screen's centre
+  (`--zoom`). `readBox` maps the crosshair through the video's box on screen, so at 2× the
+  crosshair reads half as much of the camera picture, and a far shirt fills more of it.
+- **In practice:** `degPerPx` is divided by the zoom, the drones are drawn bigger by the same
+  factor, and the aim radius in degrees shrinks with it.
+- **Not the camera's own zoom:** iPhone Safari does not offer it, and phones differ in range.
+
 ## Where a hit came from
 
 Each hit claim carries the shooter's compass heading (`dir`), the way the rear camera faces. The
@@ -189,7 +199,7 @@ host passes it on with the hit event, and no rule uses it. The hit phone turns
 There is no room and no host. `Drill` owns the round, and `app.js` draws it on the match screen.
 - **Drawing:** each drone has a turn and tilt direction. It is placed on screen at
   `(wrap180(yaw − viewYaw), pitch − viewPitch) / degPerPx` around the crosshair, where
-  `degPerPx = 60° / screen height`.
+  `degPerPx = 60° / screen height / zoom`.
 - **The view:** it comes from the plain `deviceorientation` event. On Android its `alpha` is the
   gyroscope's, relative to where the phone started, so it is smooth and needs no north.
 - **Without readings at the start,** the round is placed in front of the screen at a fixed view.
