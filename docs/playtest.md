@@ -16,6 +16,8 @@ been tried, and note what was found.
 
 - [ ] The blaster looks right over a real camera picture.
 - [ ] The damage arc points roughly toward the shooter, indoors and outdoors (compass).
+- [ ] Zoom at 2× and 4× locks on a shirt across a big room or outdoors, and the hand shake at 4×
+      still lets you hold the crosshair on it.
 - [ ] A bluish wall, sofa or rug does not lock on as a player in a blue shirt. In the gameplay
       videos a blue-grey wall did: if it happens for real, the colour match needs to be stricter.
 

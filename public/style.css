@@ -1571,9 +1571,6 @@ input:focus {
   place-items: center;
   font-size: 30px;
 }
-.reloadBtn span {
-  pointer-events: none;
-}
 .reloadBtn::before {
   content: '';
   position: absolute;
@@ -2044,4 +2041,80 @@ input:focus {
 }
 .games li.taken .meta {
   color: var(--hot);
+}
+
+/* ==== zoom (spec: aiming, Zoom) ==== */
+/* The match video is scaled around the screen's centre; the crosshair keeps its size. */
+#play .cam {
+  transform: scale(var(--zoom, 1));
+  transition: transform 0.15s ease-out;
+}
+.zoomBtn {
+  position: absolute;
+  z-index: 3;
+  left: 14px;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px + 72px + 14px);
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2px solid #ffffff40;
+  background: #05070dd0;
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+}
+.zoomBtn span {
+  pointer-events: none;
+}
+#play.zoomed .zoomBtn {
+  border-color: var(--neon);
+  box-shadow: 0 0 14px #35f0ff88;
+  color: var(--neon);
+}
+/* A dark scope edge while zoomed: only a gradient, no blur over the video (spec: look). */
+.scope {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  background: radial-gradient(circle at 50% 50%, transparent 38vmin, #000c 62vmin, #000e 100%);
+}
+#play.zoomed .scope {
+  opacity: 1;
+}
+
+/* Code-drawn button icons: neon lines, the same on every phone (no emoji, no font glyphs). */
+.zoomBtn .icon,
+.reloadBtn .icon {
+  pointer-events: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px #35f0ff88);
+}
+.zoomBtn {
+  color: #e8f6ff;
+}
+.zoomBtn .icon {
+  position: absolute;
+  inset: 9px;
+  width: calc(100% - 18px);
+  height: calc(100% - 18px);
+  opacity: 0.6;
+}
+.zoomBtn span {
+  position: relative;
+  font-size: 15px;
+  text-shadow: 0 0 4px #000, 0 0 2px #000;
+}
+.reloadBtn .icon {
+  width: 34px;
+  height: 34px;
+  color: #e8f6ff;
 }

@@ -95,6 +95,7 @@ function newRoom() {
         refill();
       }
       if (snap.phase === 'playing' && !wasPlaying) refill();
+      if (snap.phase !== 'playing' && wasPlaying) setZoom(1); // each match starts at 1×
       // Everyone else left and didn't come back in time (spec: match, Players leaving).
       if (wasPlaying && snap.phase === 'lobby' && snap.stopped)
         notice('Not enough players left: the match stopped', true);
@@ -506,6 +507,18 @@ $('lobbyBtn').onclick = () => room.send({ t: 'lobby' });
 let ammo = MAG_SIZE;
 let reloading = false;
 let lastFire = 0;
+
+// ---- zoom (spec: aiming, Zoom) ----
+// Digital: the match video is scaled around the screen's centre. readBox maps the crosshair
+// through the video's box on screen, so lock-on and shots read the magnified picture as is.
+const ZOOM_STEPS = [1, 2, 4];
+let zoom = 1;
+function setZoom(z) {
+  zoom = z;
+  $('play').style.setProperty('--zoom', String(z));
+  $('play').classList.toggle('zoomed', z > 1);
+  $('zoomStep').textContent = `${z}×`;
+}
 let lockedId = null;
 let killedBy = null;
 let lastKillAt = -Infinity;
@@ -647,7 +660,7 @@ function shootEffects() {
 
 $('play').addEventListener('pointerdown', (e) => {
   unlockAudio();
-  if (e.target === $('reloadBtn')) return;
+  if (e.target === $('reloadBtn') || e.target === $('zoomBtn')) return;
   fire();
 });
 $('quitBtn').addEventListener('pointerdown', (e) => {
@@ -657,6 +670,11 @@ $('quitBtn').addEventListener('pointerdown', (e) => {
 $('reloadBtn').addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   reload();
+});
+$('zoomBtn').addEventListener('pointerdown', (e) => {
+  e.stopPropagation(); // not a shot
+  unlockAudio();
+  setZoom(ZOOM_STEPS[(ZOOM_STEPS.indexOf(zoom) + 1) % ZOOM_STEPS.length]);
 });
 
 function onHit(ev) {
@@ -867,12 +885,14 @@ function startPractice() {
   streak = 0;
   lockedDrone = undefined;
   clearDrones();
+  setZoom(1);
   ui = 'practice';
   render();
 }
 
 function quitPractice() {
   drill = null;
+  setZoom(1);
   clearDrones();
   ui = 'join';
   render();
@@ -892,6 +912,7 @@ function endPractice() {
     newBest,
   };
   drill = null;
+  setZoom(1);
   clearDrones();
   ui = 'drill';
   render();
@@ -967,7 +988,7 @@ function practiceView() {
 
 /** The crosshair circle's radius, in degrees of view. */
 function aimRadius() {
-  return ($('crosshair').getBoundingClientRect().width / 2) * (VIEW_FOV / innerHeight);
+  return ($('crosshair').getBoundingClientRect().width / 2) * (VIEW_FOV / innerHeight / zoom);
 }
 
 function practiceShot(now) {
@@ -1012,7 +1033,7 @@ function practiceFrame() {
   }
   const events = drill.tick(now);
   const view = practiceView();
-  const degPerPx = VIEW_FOV / innerHeight;
+  const degPerPx = VIEW_FOV / innerHeight / zoom; // zoomed, the room is magnified
   const ch = $('crosshair').getBoundingClientRect();
   const cx = ch.left + ch.width / 2;
   const cy = ch.top + ch.height / 2;
@@ -1032,7 +1053,7 @@ function practiceFrame() {
     const x = cx + wrap180(p.yaw - view.yaw) / degPerPx;
     const y = cy - (p.pitch - view.pitch) / degPerPx;
     const el = droneEl(p.drone.id);
-    el.style.transform = `translate(${x}px, ${y}px)`;
+    el.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
     el.style.setProperty('--hp', String(p.drone.hp / DRILL.hp));
     if (x > -40 && x < innerWidth + 40 && y > -40 && y < innerHeight + 40) onScreen = true;
     const dist = angleBetween(p, view);
@@ -1208,6 +1229,9 @@ if (DEBUG) {
     setView: (v) => (testView = v),
     finishPractice: () => drill?.finish(performance.now()),
     // Makes the first drone fire on the next frame, as if it had charged.
+    get zoom() {
+      return zoom;
+    },
     droneFires: () => {
       drill.charging = { droneId: drill.drones[0].id, firesAt: performance.now() };
     },

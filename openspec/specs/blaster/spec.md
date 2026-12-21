@@ -65,7 +65,8 @@ The match screen SHALL show:
 - the player's own health bar, which turns red at a quarter or less;
 - the charges;
 - the blaster;
-- a reload button at the left, above the health bar.
+- a reload button at the left, above the health bar;
+- a zoom button above the reload button, showing the zoom step (spec: aiming).
 
 While reloading, the blaster SHALL dip down. At a quarter of health or less, the edges of the player's own screen SHALL pulse red until they are healed or eliminated. The screen SHALL stay awake during play where the phone allows it.
 

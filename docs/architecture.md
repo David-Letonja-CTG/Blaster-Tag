@@ -173,6 +173,16 @@ and smoke-tests the server's image. Publishing a GitHub Release deploys it (`dep
 [hosting](hosting.md)). The build writes the version into the service worker's cache name, so
 phones pick up a release on a later start. The service worker never caches `/api/` or `/health`.
 
+## Zoom
+
+The zoom is digital and lives only on the phone: no message, rule or host knows about it.
+- **In a match:** the camera picture is scaled with a CSS transform around the screen's centre
+  (`--zoom`). `readBox` maps the crosshair through the video's box on screen, so at 2× the
+  crosshair reads half as much of the camera picture, and a far shirt fills more of it.
+- **In practice:** `degPerPx` is divided by the zoom, the drones are drawn bigger by the same
+  factor, and the aim radius in degrees shrinks with it.
+- **Not the camera's own zoom:** iPhone Safari does not offer it, and phones differ in range.
+
 ## Where a hit came from
 
 Each hit claim carries the shooter's compass heading (`dir`), the way the rear camera faces. The
@@ -189,7 +199,7 @@ host passes it on with the hit event, and no rule uses it. The hit phone turns
 There is no room and no host. `Drill` owns the round, and `app.js` draws it on the match screen.
 - **Drawing:** each drone has a turn and tilt direction. It is placed on screen at
   `(wrap180(yaw − viewYaw), pitch − viewPitch) / degPerPx` around the crosshair, where
-  `degPerPx = 60° / screen height`.
+  `degPerPx = 60° / screen height / zoom`.
 - **The view:** it comes from the plain `deviceorientation` event. On Android its `alpha` is the
   gyroscope's, relative to where the phone started, so it is smooth and needs no north.
 - **Without readings at the start,** the round is placed in front of the screen at a fixed view.
@@ -227,19 +237,24 @@ flowchart LR
   the practice view.
   - **match:** a player in a red shirt steps side to side and ducks once. The camera follows them
     a little late, with some hand shake.
+  - **far:** the same player across a long open room, about 15 m away, stepping a little: too
+    small to lock at 1×.
   - **practice:** the camera turns between three spots in the empty room and rests on each.
 - **A match:** Ana (blue) hosts, and Bor (red) joins with the code, through the server. Ana's camera sees the match footage,
   so her colour detection really finds the red shirt. A script taps whenever her crosshair locks
   on, with the odd hurried miss. Bor's compass heading follows his camera, so his damage arc turns
   with it.
+- **A far shot:** Ana sees the far footage. Three shots at 1× miss, she zooms to 2×, and the script
+  fires on lock until Bor is eliminated.
 - **Practice:** the view is set from the footage's track on every frame, so the drones stay put in
   the room as the camera turns. Each new drone is moved onto a free resting spot, where the camera
   will come to it.
 - **Recording:** a CDP screencast, resampled to 30 fps. Blender's built-in FFmpeg writes the
-  MP4s. The WebP clips are 10 s at 12 fps, encoded by Chromium's canvas and joined into one
-  animated WebP by `make.mjs`.
+  MP4s. The WebP clips (match, zoom, practice) are 10 s at 12 fps, encoded by Chromium's
+  canvas and joined into one animated WebP by `make.mjs`.
 - **Rendering:** the footage takes about 5 minutes on a GTX 1660, and it is reused while
   `media-out/footage/` exists. Delete that folder after changing `room.py`.
+- **One clip:** `CLIPS=far` (or `match`, `practice`, comma-separated) records only those.
 
 ## The blaster picture
 
