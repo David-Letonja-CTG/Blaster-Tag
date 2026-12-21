@@ -244,7 +244,7 @@ flowchart LR
   so her colour detection really finds the red shirt. A script taps whenever her crosshair locks
   on, with the odd hurried miss. Bor's compass heading follows his camera, so his damage arc turns
   with it.
-- **A far shot:** Ana sees the far footage. Two shots at 1× miss, she zooms to 2×, and the script
+- **A far shot:** Ana sees the far footage. Three shots at 1× miss, she zooms to 2×, and the script
   fires on lock until Bor is eliminated.
 - **Practice:** the view is set from the footage's track on every frame, so the drones stay put in
   the room as the camera turns. Each new drone is moved onto a free resting spot, where the camera
