@@ -1,6 +1,7 @@
 # Renders camera footage for the gameplay videos: a living room seen from a phone held at chest
 # height. See docs/architecture.md, "Gameplay videos".
-# Run: blender -b -P scripts/media/room.py -- <out_dir> <match|practice> [frames]
+# Run: blender -b -P scripts/media/room.py -- <out_dir> <match|practice|far> [frames]
+# far: a long open room, the player in the red shirt about 15 m away (the zoom clip).
 # Writes <clip>.y4m (a fake camera for Chromium) and <clip>-track.json (the camera's turn and tilt
 # per frame, in the game's convention: yaw grows turning right, pitch grows tilting up).
 import bpy, math, sys, json, os
@@ -118,7 +119,7 @@ curtain = mat('curtain', (0.88, 0.85, 0.76), 1.0)
 frame_m = mat('frame', (0.15, 0.15, 0.15), 0.5)
 art = [mat('art0', (0.25, 0.5, 0.7), 0.6, emit=0.05), mat('art1', (0.9, 0.8, 0.4), 0.6, emit=0.05)]
 
-RW, RD, RH = 7.0, 8.0, 2.7  # x from -3.5 to 3.5, y from -4 to 4
+RW, RD, RH = 7.0, (19.0 if CLIP == 'far' else 8.0), 2.7  # x from -3.5 to 3.5, y from -RD/2 to RD/2
 box((0, 0, -0.05), (RW, RD, 0.1), wood, 0)
 box((0, 0, RH + 0.05), (RW, RD, 0.1), wall, 0)
 box((0, RD / 2 + 0.05, RH / 2), (RW, 0.1, RH), accent, 0)     # front wall
@@ -146,6 +147,10 @@ ao.location = (1.9, RD / 2 - 0.15, 1.45); ao.rotation_euler = (math.radians(90),
 ceil = bpy.data.lights.new('ceil', 'AREA'); ceil.energy = 320; ceil.size = 2.4; ceil.color = (1, 0.9, 0.78)
 co = bpy.data.objects.new('ceil', ceil); sc.collection.objects.link(co); co.location = (0, 0.5, RH - 0.05)
 ball((0, 0.5, RH - 0.08), (0.28, 0.28, 0.06), mat('lamp', (1, 0.95, 0.85), 0.3, emit=4))
+if CLIP == 'far':  # the long room's far end gets its own ceiling light
+    c2 = bpy.data.lights.new('ceil2', 'AREA'); c2.energy = 320; c2.size = 2.4; c2.color = (1, 0.9, 0.78)
+    c2o = bpy.data.objects.new('ceil2', c2); sc.collection.objects.link(c2o); c2o.location = (0.5, RD / 2 - 2.6, RH - 0.05)
+    ball((0.5, RD / 2 - 2.6, RH - 0.08), (0.28, 0.28, 0.06), bpy.data.materials['lamp'])
 
 # sofa against the front wall, left
 sx, sy = -1.3, RD / 2 - 0.55
@@ -212,12 +217,14 @@ lo = bpy.data.objects.new('lamp', lp); sc.collection.objects.link(lo); lo.locati
 def path(t):
     """Bor's feet, facing the camera, over a seamless loop."""
     u = TAU * t / LOOP
+    if CLIP == 'far':  # far away by the sofa, stepping a little
+        return 0.8 + 0.45 * math.sin(u) + 0.15 * math.sin(3 * u + 0.7), RD / 2 - 2.6 + 0.2 * math.sin(2 * u), 0.0
     x = 1.05 * math.sin(u) + 0.35 * math.sin(3 * u + 0.7)
     y = 0.7 + 0.35 * math.sin(2 * u)
     duck = math.exp(-((t - 7.6) / 0.45) ** 2)  # one duck at 7.6 s
     return x, y, duck
 
-if CLIP == 'match':
+if CLIP in ('match', 'far'):
     red = mat('shirt', (0.86, 0.07, 0.11), 0.85)
     jeans = mat('jeans', (0.13, 0.17, 0.27), 0.9)
     skin = mat('skin', (0.80, 0.64, 0.52), 0.55)
@@ -265,7 +272,7 @@ if CLIP == 'match':
 # ---- the camera: a phone held at chest height ----
 cam_d = bpy.data.cameras.new('cam'); cam_d.sensor_fit = 'VERTICAL'; cam_d.angle_y = math.radians(60)
 cam = bpy.data.objects.new('cam', cam_d); sc.collection.objects.link(cam); sc.camera = cam
-CAM = (0.0, -3.1, 1.4)
+CAM = (0.0, -RD / 2 + 0.9, 1.4)
 cam.location = CAM
 
 def shake(t):
@@ -277,7 +284,7 @@ def shake(t):
 
 def view(t):
     jy, jp, roll = shake(t)
-    if CLIP == 'match':
+    if CLIP in ('match', 'far'):
         x, y, duck = path(t - 0.28)  # the hand follows a little late
         cz = 1.22 - 0.42 * duck
         yaw = math.degrees(math.atan2(x - CAM[0], y - CAM[1]))

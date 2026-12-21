@@ -12,6 +12,7 @@ like an app; target practice works offline.
 
 <p>
   <img src="docs/media/match.webp" width="260" alt="A match: the crosshair locks onto a player's red shirt, hits, and eliminates them">
+  <img src="docs/media/zoom.webp" width="260" alt="A far shot: a red shirt across a long room is too small to lock on, the player zooms to 2×, locks on and eliminates them">
   <img src="docs/media/practice.webp" width="260" alt="Target practice: drones hover in the room and are shot down">
 </p>
 

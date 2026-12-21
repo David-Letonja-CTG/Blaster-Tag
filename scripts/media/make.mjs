@@ -1,5 +1,6 @@
 // Gameplay videos: renders a living room in Blender as camera footage, plays Blaster Tag on
-// headless phones that see it (a match and target practice), records their screens, and writes
+// headless phones that see it (a match, a far shot with the zoom, and target practice), records
+// their screens, and writes
 // MP4s to media-out/ and short animated WebP clips to docs/media/ for the README.
 // Run: BLENDER=path/to/blender node scripts/media/make.mjs
 // See docs/architecture.md, "Gameplay videos".
@@ -167,6 +168,57 @@ async function match() {
   }
 }
 
+async function far() {
+  // Ana (blue) sees Bor's red shirt across a long room: too small to lock at 1×, so she zooms.
+  const ana = await phone('Ana', 'Blue', 'far');
+  const bor = await phone('Bor', 'Red', 'practice');
+  try {
+    await ana.page.click('#onlineBtn');
+    await ana.page.click('#hostBtn');
+    await ana.page.waitForSelector('#lobby:not([hidden])');
+    await add(ana, bor);
+    await ana.page.click('#killChoices .btn:has-text("3")');
+    await ana.page.click('#startBtn');
+    await ana.page.waitForSelector('#play:not([hidden])');
+    await ana.page.waitForTimeout(1500);
+    const r = await record(ana, 'far');
+    await ana.page.waitForTimeout(1200);
+    r.mark('aim');
+    // Three hurried shots at 1×: the shirt is too small, they miss.
+    let lockedAt1 = false;
+    for (let i = 0; i < 3; i++) {
+      await ana.page.waitForTimeout(500);
+      lockedAt1 ||= await locked(ana);
+      await tap(ana);
+      await ana.page.waitForTimeout(500);
+    }
+    lockedAt1 ||= await locked(ana);
+    if (lockedAt1) console.log('far: WARNING the shirt locked at 1×');
+    await ana.page.waitForTimeout(400);
+    await ana.page.click('#zoomBtn');
+    r.mark('zoom');
+    await ana.page.waitForTimeout(900); // the lock shows before the first shot
+    let last = 0;
+    const t0 = Date.now();
+    const alive = () =>
+      ana.page.evaluate((id) => window.__bt.state.players.find((p) => p.id === id).hp > 0, bor.id);
+    while (Date.now() - t0 < 15000 && (await alive())) {
+      const now = Date.now();
+      if (now - last > 320 && (await locked(ana))) {
+        await tap(ana);
+        last = now;
+      }
+      await sleep(40);
+    }
+    r.mark('eliminated');
+    await ana.page.waitForTimeout(4500);
+    await r.stop();
+  } finally {
+    await ana.browser.close();
+    await bor.browser.close();
+  }
+}
+
 async function practice() {
   const p = await phone('Ana', 'Blue', 'practice');
   try {
@@ -284,14 +336,17 @@ function animatedWebp(frames, W, H, ms) {
   return Buffer.concat([riff, body]);
 }
 
-const firstShot = (name) =>
-  JSON.parse(fs.readFileSync(path.join(out, `${name}-events.json`), 'utf8')).find((e) => e.label === 'shot').frame;
+const event = (name, label) =>
+  JSON.parse(fs.readFileSync(path.join(out, `${name}-events.json`), 'utf8')).find((e) => e.label === label).frame;
+const firstShot = (name) => event(name, 'shot');
 
-for (const clip of ['match', 'practice']) {
+for (const clip of ['match', 'far', 'practice']) {
   if (fs.existsSync(path.join(foot, `${clip}.y4m`))) continue;
   console.log(`rendering the ${clip} footage (a few minutes)`);
   blender('room.py', foot, clip);
 }
+const CLIPS = process.env.CLIPS?.split(',');
+const want = (clip) => !CLIPS || CLIPS.includes(clip);
 const server = spawn(process.execPath, ['server/index.mjs', '--dev'], {
   cwd: root,
   env: { ...process.env, PORT: String(PORT) },
@@ -299,14 +354,17 @@ const server = spawn(process.execPath, ['server/index.mjs', '--dev'], {
 });
 try {
   await sleep(1500);
-  await match();
-  await practice();
+  // CLIPS=far records only that one (the footage of the others is not needed then).
+  if (want('match')) await match();
+  if (want('far')) await far();
+  if (want('practice')) await practice();
 } finally {
   server.kill();
 }
-for (const name of ['match-ana', 'match-bor', 'practice']) {
+for (const name of ['match-ana', 'match-bor', 'far', 'practice'].filter((n) => want(n.split('-')[0]))) {
   blender('tomp4.py', path.join(out, name), path.join(work, `${name}.mp4`));
   console.log(`media-out/${name}.mp4`);
 }
-await webpClip('match-ana', Math.max(1, firstShot('match-ana') - 20), 10, path.join(root, 'docs/media/match.webp'));
-await webpClip('practice', Math.max(1, firstShot('practice') - 20), 10, path.join(root, 'docs/media/practice.webp'));
+if (want('match')) await webpClip('match-ana', Math.max(1, firstShot('match-ana') - 20), 10, path.join(root, 'docs/media/match.webp'));
+if (want('far')) await webpClip('far', Math.max(1, event('far', 'aim') - 10), 10, path.join(root, 'docs/media/zoom.webp'));
+if (want('practice')) await webpClip('practice', Math.max(1, firstShot('practice') - 20), 10, path.join(root, 'docs/media/practice.webp'));
